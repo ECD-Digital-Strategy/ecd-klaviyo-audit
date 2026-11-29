@@ -166,8 +166,18 @@ export async function updateDocument(
 }
 
 export async function deleteDocument(id: string): Promise<void> {
-  const { error } = await supabase.from('documents').delete().eq('id', id);
+  // Signed documents are agreements on record: never deleted from the app.
+  const { data, error } = await supabase
+    .from('documents')
+    .delete()
+    .eq('id', id)
+    .is('signed_at', null)
+    .neq('status', 'signed')
+    .select('id');
   if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('This document could not be deleted. Signed documents are kept on record.');
+  }
 }
 
 export async function voidDocument(id: string): Promise<Document> {

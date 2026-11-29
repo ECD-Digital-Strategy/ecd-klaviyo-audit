@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, ChevronDown, Plus, Send, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, ChevronDown, Plus, Send, X } from 'lucide-react';
+import { proposalPricingGaps } from '../../lib/proposal-pricing';
 import Modal from '../ui/Modal';
 import { sendProposalEmail } from '../../lib/proposals-db';
 import { listAdminProfiles, updateClient } from '../../lib/db';
@@ -34,6 +35,7 @@ export default function SendProposalModal({ open, proposal, client, onClose, onS
   const [manualReplyTo, setManualReplyTo] = useState('');
   const [replyToError, setReplyToError] = useState('');
   const isResend = proposal.status !== 'draft';
+  const pricingGaps = useMemo(() => proposalPricingGaps(proposal.line_items ?? []), [proposal.line_items]);
 
   useEffect(() => {
     if (open) {
@@ -266,6 +268,24 @@ export default function SendProposalModal({ open, proposal, client, onClose, onS
         </div>
       ) : (
         <div className="space-y-4 p-5">
+          {pricingGaps.length > 0 && (
+            <div role="alert" className="flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
+              <div className="min-w-0">
+                <p className="font-semibold">
+                  {pricingGaps.length === 1 ? '1 line has no price.' : `${pricingGaps.length} lines have no price.`} Check before sending.
+                </p>
+                <ul className="mt-1 space-y-0.5">
+                  {pricingGaps.map((gap, i) => (
+                    <li key={`${gap.name}-${i}`}>
+                      <span className="font-medium">{gap.name}</span>
+                      {gap.shows ? <>: the client sees “{gap.shows}”</> : <>: no price or label</>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
           <p className="text-sm text-gray-700">
             {isResend ? "You're about to resend this proposal to:" : "You're about to send this proposal to:"}
           </p>

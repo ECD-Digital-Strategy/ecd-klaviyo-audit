@@ -8,6 +8,7 @@ import type { AuditContextDraft } from '../lib/audit-context-agent';
 import TopBar from '../components/layout/TopBar';
 import SiteFavicon from '../components/ui/SiteFavicon';
 import Modal from '../components/ui/Modal';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import AuditActivityTimeline from '../components/audit/AuditActivityTimeline';
 import { ReportEditProvider } from '../components/report/edit/ReportEditContext';
 import WorkspacePublishBar from '../components/audit/WorkspacePublishBar';
@@ -108,6 +109,8 @@ export default function AuditWorkspace() {
   // Draws attention to the Run button after the assistant's context is applied.
   const [contextApplied, setContextApplied] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState<Audit['status'] | null>(null);
+  const [statusBusy, setStatusBusy] = useState(false);
   const [activityEvents, setActivityEvents] = useState<AuditEvent[]>([]);
   const [activityLoading, setActivityLoading] = useState(false);
   const emailDesignSection = sections.find(section => section.section_key === 'email_design');
@@ -358,8 +361,22 @@ export default function AuditWorkspace() {
     }
   };
 
+  // Moving a report away from Published (or taking a shared link offline) changes
+  // what the client sees on their link, so it goes through a confirm first.
+  const linkIsLive = (s: Audit['status']) => s === 'published' || s === 'viewer_only';
+  const needsStatusConfirm = (from: Audit['status'], to: Audit['status']) =>
+    from === 'published' || (linkIsLive(from) && !linkIsLive(to));
+
   const handleStatusChange = async (newStatus: Audit['status']) => {
     if (newStatus === audit.status) return;
+    if (needsStatusConfirm(audit.status, newStatus)) {
+      setPendingStatus(newStatus);
+      return;
+    }
+    await applyStatusChange(newStatus);
+  };
+
+  const applyStatusChange = async (newStatus: Audit['status']) => {
     try {
       const updated = await updateAuditStatus(audit.id, newStatus);
       setAudit(updated);
@@ -699,6 +716,7 @@ export default function AuditWorkspace() {
           publishDisabled={audit.audit_method === 'api' && audit.status !== 'published' && Boolean(publishBlockedReason)}
           publishDisabledReason={publishBlockedReason || undefined}
           extraAction={audit.audit_type === 'web' ? undefined : createProposalButton}
+          besideSidePanel={audit.audit_type === 'web' && assistantOpen}
         />
 
         {emailDesignDrawerOpen && (
@@ -739,6 +757,35 @@ export default function AuditWorkspace() {
             </RevenueOpportunitiesDrawer>
           </Suspense>
         )}
+
+        <ConfirmDialog
+          open={pendingStatus !== null}
+          title={pendingStatus && linkIsLive(pendingStatus) ? 'Change what the client sees?' : 'Take the client link offline?'}
+          confirmLabel={
+            pendingStatus === 'viewer_only' ? 'Switch to Viewer Only'
+              : pendingStatus === 'in_review' ? 'Move to In Review'
+                : pendingStatus === 'draft' ? 'Move to Draft' : 'Change status'
+          }
+          destructive={pendingStatus !== null && !linkIsLive(pendingStatus)}
+          busy={statusBusy}
+          onCancel={() => setPendingStatus(null)}
+          onConfirm={async () => {
+            if (!pendingStatus) return;
+            setStatusBusy(true);
+            await applyStatusChange(pendingStatus);
+            setStatusBusy(false);
+            setPendingStatus(null);
+          }}
+        >
+          {pendingStatus && linkIsLive(pendingStatus) ? (
+            <p>This report is published. Changing its status changes what the client sees on their link.</p>
+          ) : (
+            <p>
+              The client's link to this report stops working until you publish it again. Anyone who opens it
+              will see that the report is not available.
+            </p>
+          )}
+        </ConfirmDialog>
 
         <Modal open={activityOpen} onClose={() => setActivityOpen(false)} title="Activity">
           <div className="p-5">

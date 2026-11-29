@@ -23,6 +23,7 @@ import HoverTooltip from '../components/ui/HoverTooltip';
 import SignaturePad, { type SignaturePadHandle, type SignatureMeta } from '../components/proposal/SignaturePad';
 import BrandedCheckbox from '../components/ui/BrandedCheckbox';
 import Modal from '../components/ui/Modal';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import type { Document, DocumentDisplayStatus, DocumentEvent, DocumentSignature } from '../lib/types';
 import { isPastValidUntil } from '../lib/valid-until';
 
@@ -102,9 +103,11 @@ function WorkspaceInner({ doc, events, signature, senderSignature, reload, onDoc
   const status = displayStatus(doc);
   const locked = doc.status === 'signed' || doc.status === 'void';
   const editable = !locked;
-  // The sender can add/replace their own signature at any time, including AFTER
-  // the recipient has signed (a countersignature). Only a voided document blocks it.
-  const senderSignDisabled = doc.status === 'void';
+  // The sender can add their own signature at any time, including AFTER the
+  // recipient has signed (a countersignature). Once the document is signed AND
+  // our signature is on it, the record is complete: no replacing, removing or
+  // changing who signed. A voided document blocks it too.
+  const senderSignDisabled = doc.status === 'void' || (doc.status === 'signed' && Boolean(senderSignature));
   const [togglingRecipient, setTogglingRecipient] = useState(false);
   // Once the recipient has signed, the question is settled: turning it off would
   // hide a signature they actually gave.
@@ -120,6 +123,7 @@ function WorkspaceInner({ doc, events, signature, senderSignature, reload, onDoc
 
   const [sendOpen, setSendOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
+  const [confirmLinkOpen, setConfirmLinkOpen] = useState(false);
   const [signOpen, setSignOpen] = useState(false);
   const [name, setName] = useState(doc.recipient_name);
   const [email, setEmail] = useState(doc.recipient_email);
@@ -276,12 +280,9 @@ function WorkspaceInner({ doc, events, signature, senderSignature, reload, onDoc
     }
   };
 
-  const openRecipientView = async () => {
-    const updated = doc.public_token ? doc : await markDocumentSent(doc).catch(() => null);
-    if (updated?.public_token) {
-      if (!doc.public_token) { onDocChange(updated); void reload(); }
-      window.open(`${publicDocumentOrigin()}/document/${updated.public_token}`, '_blank', 'noopener');
-    }
+  const openRecipientView = () => {
+    if (!doc.public_token) return;
+    window.open(`${publicDocumentOrigin()}/document/${doc.public_token}`, '_blank', 'noopener');
   };
 
   /** An uploaded PDF must ask the recipient for something before it can go out. */
@@ -468,9 +469,15 @@ function WorkspaceInner({ doc, events, signature, senderSignature, reload, onDoc
                   <HoverTooltip label="Opens a preview first" description="You will see the exact email and signer before anything sends. Nothing goes out until you confirm." className="w-full"><button onClick={openSend} className="flex w-full items-center gap-2 rounded-lg gradient-bg px-3 py-2 text-sm font-semibold text-white hover:opacity-90"><Send className="h-4 w-4" /> {doc.status === 'draft' ? 'Send to sign' : 'Resend'}</button></HoverTooltip>
                 )}
                 {!locked && (
-                  <button onClick={copyLink} className="flex w-full items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"><Copy className="h-4 w-4" /> Copy signing link</button>
+                  // The first copy is how a draft gets sent by link (it creates the
+                  // link and moves it to Sent), so that one asks first.
+                  <button onClick={() => (doc.public_token ? copyLink() : setConfirmLinkOpen(true))} className="flex w-full items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"><Copy className="h-4 w-4" /> {doc.public_token ? 'Copy signing link' : 'Copy link and mark sent'}</button>
                 )}
-                <button onClick={openRecipientView} className="flex w-full items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"><ExternalLink className="h-4 w-4" /> Open recipient view</button>
+                {/* Only once a link exists: opening it used to create the link and
+                    mark the draft Sent as a side effect. Drafts use Preview instead. */}
+                {doc.public_token && (
+                  <button onClick={openRecipientView} className="flex w-full items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"><ExternalLink className="h-4 w-4" /> Open recipient view</button>
+                )}
                 {doc.kind !== 'pdf' && (
                   <button onClick={downloadPdf} className="flex w-full items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"><Printer className="h-4 w-4" /> Download PDF</button>
                 )}
@@ -596,6 +603,25 @@ function WorkspaceInner({ doc, events, signature, senderSignature, reload, onDoc
             onClose={() => setSignOpen(false)}
             onSave={saveSenderSignature}
           />
+          <ConfirmDialog
+            open={confirmLinkOpen}
+            title="Send this document by link?"
+            confirmLabel="Copy link and mark sent"
+            onCancel={() => setConfirmLinkOpen(false)}
+            onConfirm={async () => {
+              setConfirmLinkOpen(false);
+              if (doc.kind === 'pdf' && !(doc.pdf_fields ?? []).some(f => f.role === 'recipient')) {
+                toast('Place at least one field for the recipient on the PDF first.');
+                return;
+              }
+              await copyLink();
+            }}
+          >
+            <p>
+              The link is how the recipient gets this document, so copying it moves the document from Draft to Sent.
+              To check it first, use Preview.
+            </p>
+          </ConfirmDialog>
           <Modal open={voidOpen} title="Void this document?" onClose={() => setVoidOpen(false)} className="max-w-md">
             <div className="p-5">
               <p className="text-sm text-gray-700">Voiding stops the recipient from signing. You can reopen it later.</p>

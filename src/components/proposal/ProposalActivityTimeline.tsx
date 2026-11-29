@@ -273,7 +273,7 @@ export default function ProposalActivityTimeline({ events }: { events: ProposalE
             label = event.event_type === 'resent' ? 'Resent by email' : 'Emailed to client';
             Icon = Mail;
           } else if (sendMethod === 'link') {
-            label = event.event_type === 'resent' ? 'Link shared again' : 'Link shared';
+            label = event.event_type === 'resent' ? 'Link shared again' : 'Sent by link';
             Icon = Link2;
           } else if (internalView) {
             label = `Viewed by ${event.actor_name ?? 'ECD team'}`;

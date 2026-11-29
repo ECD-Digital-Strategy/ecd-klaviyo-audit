@@ -15,7 +15,9 @@ export default function Modal({ open, title, children, onClose, className }: Mod
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      // A dropdown or picker inside the modal that already handled Escape (it
+      // marks the event handled) closes itself; the modal stays open.
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -51,6 +53,7 @@ export default function Modal({ open, title, children, onClose, className }: Mod
             <button
               type="button"
               onClick={onClose}
+              aria-label="Close"
               className="h-9 w-9 rounded-lg border border-gray-200 text-gray-400 hover:text-gray-700 hover:bg-gray-50 transition-colors inline-flex items-center justify-center"
             >
               <X className="w-4 h-4" />

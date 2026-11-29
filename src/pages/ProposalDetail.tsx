@@ -21,6 +21,7 @@ import { useToast } from '../components/ui/Toast';
 import ProposalDocument from '../components/proposal/ProposalDocument';
 import ProposalActivityTimeline from '../components/proposal/ProposalActivityTimeline';
 import SendProposalModal from '../components/proposal/SendProposalModal';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import HoverTooltip from '../components/ui/HoverTooltip';
 import SignaturePad, { type SignaturePadHandle } from '../components/proposal/SignaturePad';
 import { ProposalEditProvider } from '../components/proposal/edit/ProposalEditContext';
@@ -68,6 +69,7 @@ export default function ProposalDetail() {
   const [acting, setActing] = useState(false);
   const [actionError, setActionError] = useState('');
   const [linkBusy, setLinkBusy] = useState(false);
+  const [confirmLinkOpen, setConfirmLinkOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [countersignOpen, setCountersignOpen] = useState(false);
   const [countersignName, setCountersignName] = useState('');
@@ -307,6 +309,23 @@ export default function ProposalDetail() {
           <StatusBadge status={displayStatus} size="md" />
         </div>
       </header>
+
+      <ConfirmDialog
+        open={confirmLinkOpen}
+        title="Send this proposal by link?"
+        confirmLabel="Copy link and mark sent"
+        busy={linkBusy}
+        onCancel={() => setConfirmLinkOpen(false)}
+        onConfirm={async () => {
+          await copyLink();
+          setConfirmLinkOpen(false);
+        }}
+      >
+        <p>
+          The link is how the client gets this proposal, so copying it moves the proposal from Draft to Sent and
+          locks in the contract text.
+        </p>
+      </ConfirmDialog>
 
       <Modal
         open={Boolean(confirmAction)}
@@ -815,13 +834,14 @@ export default function ProposalDetail() {
               <button
                 type="button"
                 disabled={linkBusy}
-                // No confirmation: copying a link is not a commitment any more,
-                // because the validity window only starts when the client opens it.
-                onClick={copyLink}
+                // The first copy is how a draft gets sent by link: it moves it to
+                // Sent and locks the contract text, so that one asks first. Later
+                // copies just copy (the validity window starts when the client opens it).
+                onClick={() => (proposal.public_token ? copyLink() : setConfirmLinkOpen(true))}
                 className="flex w-full items-center justify-center gap-2 rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
               >
                 <Link2 className="h-3.5 w-3.5" />
-                {linkBusy ? 'Working…' : 'Copy client link'}
+                {linkBusy ? 'Working…' : proposal.public_token ? 'Copy client link' : 'Copy link and mark sent'}
               </button>
               {publicUrl && (
                 <a

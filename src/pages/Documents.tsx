@@ -110,13 +110,17 @@ function DocumentList({
                 </td>
                 <td className="px-5 py-3.5 text-gray-500">{new Date(doc.updated_at).toLocaleDateString()}</td>
                 <td className="px-5 py-3.5 text-right">
-                  <button
-                    onClick={e => { e.stopPropagation(); setDeleteTarget(doc); }}
-                    className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
-                    aria-label="Delete document"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  {/* A signed document is a completed agreement: it can be kept or
+                      voided before signing, never deleted from the list. */}
+                  {!doc.signed_at && doc.status !== 'signed' && (
+                    <button
+                      onClick={e => { e.stopPropagation(); setDeleteTarget(doc); }}
+                      className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                      aria-label="Delete document"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
                 </td>
               </tr>
             );

@@ -66,6 +66,24 @@ export function lineItemHasPricing(item: ProposalLineItem): boolean {
   );
 }
 
+export type ProposalPricingGap = { name: string; shows: string | null };
+
+/**
+ * Lines that would reach the client without a number: no price at all, or only
+ * a text label in place of one (e.g. "Pending Zak's confirmation"). The send
+ * flow lists these so a proposal is not sent with a price still to confirm.
+ * A label can be deliberate ("Included"), so this warns and never blocks.
+ */
+export function proposalPricingGaps(items: ProposalLineItem[]): ProposalPricingGap[] {
+  const gaps: ProposalPricingGap[] = [];
+  for (const item of [...items].sort((a, b) => a.display_order - b.display_order)) {
+    if (hasNumericPrice(item.one_time_price) || hasNumericPrice(item.monthly_price)) continue;
+    const label = item.one_time_label?.trim() || item.monthly_label?.trim() || null;
+    gaps.push({ name: item.name?.trim() || 'Untitled line', shows: label });
+  }
+  return gaps;
+}
+
 /** One display line per priced unit of each line item (an item can yield both a one-time and a monthly line). */
 export function buildProposalPriceLines(items: ProposalLineItem[]): ProposalPriceLine[] {
   const sorted = [...items].sort((a, b) => a.display_order - b.display_order);
