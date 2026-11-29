@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ExternalLink, FileSignature, History, Loader2, Sparkles } from 'lucide-react';
+import { Check, ExternalLink, FileSignature, History, Loader2, Pencil, Sparkles } from 'lucide-react';
 import AuditContextAssistant from '../components/audit/AuditContextAssistant';
 import WebAuditAgentPanel from '../components/audit/WebAuditAgentPanel';
 import { runKlaviyoAudit, runWebAudit } from '../lib/audit-run';
@@ -95,6 +95,12 @@ export default function AuditWorkspace() {
   // report is held back behind a finalizing screen until they finish.
   const [webAftersPending, setWebAftersPending] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  // A published (or viewer-only) report is what the client sees on their link.
+  // It opens read-only, exactly as they see it; editing is a deliberate click,
+  // so a stray keystroke can no longer change a live report. Leaving the page
+  // or opening another audit starts read-only again.
+  const [liveEditing, setLiveEditing] = useState(false);
+  useEffect(() => { setLiveEditing(false); }, [id]);
   const [analysisInProgress, setAnalysisInProgress] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   // Draft audits are created by the wizard and run from here.
@@ -481,9 +487,27 @@ export default function AuditWorkspace() {
     </button>
   ) : null;
 
+  const reportIsLive = audit.status === 'published' || audit.status === 'viewer_only';
+  const editing = !reportIsLive || liveEditing;
+  const liveEditToggle = reportIsLive ? (
+    <button
+      type="button"
+      onClick={() => setLiveEditing(v => !v)}
+      aria-pressed={liveEditing}
+      className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
+        liveEditing
+          ? 'border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+          : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+      }`}
+    >
+      {liveEditing ? <Check className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
+      {liveEditing ? 'Done editing' : 'Edit report'}
+    </button>
+  ) : null;
+
   return (
     <ReportEditProvider
-      editMode
+      editMode={editing}
       audit={audit}
       sections={sections}
       onAuditChange={setAudit}
@@ -506,6 +530,7 @@ export default function AuditWorkspace() {
                 <History className="w-4 h-4" />
                 Activity
               </button>
+              {liveEditToggle}
               {/* Klaviyo audits show this in the bottom publish bar instead,
                   next to the other things you do once editing is finished. */}
               {audit.audit_type === 'web' ? createProposalButton : null}
@@ -533,6 +558,36 @@ export default function AuditWorkspace() {
             </div>
           }
         />
+
+        {reportIsLive && (
+          liveEditing ? (
+            <div role="status" className="report-viewport-bleed flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-amber-200 bg-amber-50 px-6 py-2.5 text-center text-sm text-amber-900">
+              <span>
+                <strong>You are editing the live report.</strong> Changes save automatically and the client sees them straight away.
+              </span>
+              <button
+                type="button"
+                onClick={() => setLiveEditing(false)}
+                className="font-semibold underline underline-offset-2 hover:no-underline"
+              >
+                Done editing
+              </button>
+            </div>
+          ) : (
+            <div role="status" className="report-viewport-bleed flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-gray-200 bg-gray-50 px-6 py-2.5 text-center text-sm text-gray-600">
+              <span>
+                This report is live on the client&apos;s link. You are seeing it as they do.
+              </span>
+              <button
+                type="button"
+                onClick={() => setLiveEditing(true)}
+                className="font-semibold text-brand-primary underline underline-offset-2 hover:no-underline"
+              >
+                Edit report
+              </button>
+            </div>
+          )
+        )}
 
         {scopeWarnings.length > 0 && (
           <div className="report-viewport-bleed mt-3 border-b border-amber-200 bg-amber-50 px-6 py-2.5 text-center text-xs text-amber-800">
