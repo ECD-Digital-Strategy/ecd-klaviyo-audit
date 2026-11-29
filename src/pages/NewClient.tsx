@@ -4,52 +4,88 @@ import { ArrowLeft, Save } from 'lucide-react';
 import TopBar from '../components/layout/TopBar';
 import { KlaviyoApiKeyHelpTrigger } from '../components/klaviyo/KlaviyoApiKeyHelpModal';
 import { IndustrySelectWithCustom } from '../components/ui/IndustrySelect';
+import Button from '../components/ui/Button';
+import { Field, Input, Textarea } from '../components/ui/Field';
+import { useModalControls, useModalDirty } from '../components/ui/modal-context';
 import { useAuth } from '../contexts/AuthContext';
 import { createClient, ensureClientCreator, findClientByCompanyName, updateClient } from '../lib/db';
+import { validateClientField, validateClientForm, type ClientFormErrors, type ClientFormFields } from '../lib/client-form';
 
 import { supabase } from '../lib/supabase';
 
 type NewClientProps = { asModal?: boolean };
 
+const EMPTY = {
+  name: '',
+  company_name: '',
+  email: '',
+  industry: '',
+  notes: '',
+  website_url: '',
+  api_key: '',
+};
+
+type FormState = typeof EMPTY;
+
 export default function NewClient({ asModal }: NewClientProps) {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [form, setForm] = useState({
-    name: '',
-    company_name: '',
-    email: '',
-    industry: '',
-    notes: '',
-    website_url: '',
-    api_key: '',
-  });
+  const modal = useModalControls();
+  const [form, setForm] = useState<FormState>(EMPTY);
+  const [errors, setErrors] = useState<ClientFormErrors>({});
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
 
-  const updateField = (field: string, value: string) => {
+  // Anything typed: closing the popup now asks before throwing it away.
+  const dirty = !saved && Object.values(form).some(v => v.trim() !== '');
+  useModalDirty(dirty);
+
+  const updateField = (field: keyof FormState, value: string) => {
     setForm(prev => ({ ...prev, [field]: value }));
+    // Once a field has shown an error, re-check it as they type so it clears
+    // the moment it is right.
+    if (field in errors) {
+      setErrors(prev => ({ ...prev, [field]: validateClientField(field as keyof ClientFormFields, value) }));
+    }
+  };
+
+  /** Checked when they leave a field: not while typing, not only on save. */
+  const checkField = (field: keyof ClientFormFields) => {
+    const message = validateClientField(field, form[field]);
+    setErrors(prev => ({ ...prev, [field]: message }));
+  };
+
+  const leave = () => {
+    if (modal) modal.requestClose();
+    else navigate('/clients');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    const found = validateClientForm(form);
+    setErrors(found);
+    if (Object.values(found).some(Boolean)) return;
     try {
       setSaving(true);
+      const companyName = form.company_name.trim();
       const apiKey = form.api_key.trim();
-      const existing = await findClientByCompanyName(form.company_name);
+      const existing = await findClientByCompanyName(companyName);
       if (existing) {
         throw new Error(`A client named “${existing.company_name}” already exists. Open that client to run a new audit.`);
       }
       const payload = await ensureClientCreator(user, {
-        name: form.name.trim() || form.company_name.trim(),
-        company_name: form.company_name,
+        name: form.name.trim() || companyName,
+        company_name: companyName,
         email: form.email.trim(),
-        website_url: form.website_url,
+        website_url: form.website_url.trim(),
         industry: form.industry,
         esp_platform: 'Klaviyo',
         api_key_placeholder: '',
-        notes: form.notes,
+        notes: form.notes.trim(),
       });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let created = await createClient(payload as any);
 
       if (apiKey) {
@@ -75,6 +111,7 @@ export default function NewClient({ asModal }: NewClientProps) {
         }
       }
 
+      setSaved(true);
       navigate('/clients');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to create client');
@@ -84,10 +121,11 @@ export default function NewClient({ asModal }: NewClientProps) {
   };
 
   const body = (
-    <div className={asModal ? 'p-5' : 'p-8 max-w-3xl'}>
+    <div className={asModal ? 'p-5' : 'p-4 md:p-8 max-w-3xl'}>
       {!asModal && (
         <button
-          onClick={() => navigate('/clients')}
+          type="button"
+          onClick={leave}
           className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 mb-6 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -95,81 +133,95 @@ export default function NewClient({ asModal }: NewClientProps) {
         </button>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} noValidate className="space-y-6">
         <div className="bg-white rounded-xl p-6 card-shadow space-y-5">
           <h2 className="text-base font-semibold text-gray-900">Client Information</h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Company Name</label>
-                <input
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Field label="Company Name" required error={errors.company_name}>
+              {p => (
+                <Input
+                  {...p}
                   type="text"
                   value={form.company_name}
                   onChange={e => updateField('company_name', e.target.value)}
-                  required
-                  className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20"
+                  onBlur={() => checkField('company_name')}
                   placeholder="Acme Co."
+                  autoComplete="organization"
                 />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Industry</label>
-                <IndustrySelectWithCustom value={form.industry} onValueChange={v => updateField('industry', v)} />
-              </div>
+              )}
+            </Field>
+            <div>
+              <span className="mb-1 block text-sm font-medium text-gray-700">Industry</span>
+              <IndustrySelectWithCustom value={form.industry} onValueChange={v => updateField('industry', v)} />
             </div>
+          </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Contact Name</label>
-                <input
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Field
+              label="Contact Name"
+              hint="Defaults to the company name if left blank. Used as the recipient name on proposals."
+            >
+              {p => (
+                <Input
+                  {...p}
                   type="text"
                   value={form.name}
                   onChange={e => updateField('name', e.target.value)}
-                  className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20"
                   placeholder="Jane Smith"
+                  autoComplete="name"
                 />
-                <p className="mt-1 text-xs text-gray-400">
-                  Defaults to the company name if left blank. Used as the recipient name on proposals.
-                </p>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Contact Email</label>
-                <input
+              )}
+            </Field>
+            <Field
+              label="Contact Email"
+              error={errors.email}
+              hint="Used as the default recipient when sending proposals to this client."
+            >
+              {p => (
+                <Input
+                  {...p}
                   type="email"
                   value={form.email}
                   onChange={e => updateField('email', e.target.value)}
-                  className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20"
+                  onBlur={() => checkField('email')}
                   placeholder="jane@company.com"
+                  autoComplete="email"
                 />
-                <p className="mt-1 text-xs text-gray-400">
-                  Used as the default recipient when sending proposals to this client.
-                </p>
-              </div>
-            </div>
+              )}
+            </Field>
+          </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Website URL</label>
-              <input
+          <Field
+            label="Website URL"
+            error={errors.website_url}
+            hint="Used for the client favicon across the app. Klaviyo can fill this in when you connect an API key below, but add it here if their Klaviyo account has no website on file."
+          >
+            {p => (
+              <Input
+                {...p}
                 type="text"
+                inputMode="url"
                 value={form.website_url}
                 onChange={e => updateField('website_url', e.target.value)}
-                className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20"
+                onBlur={() => checkField('website_url')}
                 placeholder="acme.com"
+                autoComplete="url"
               />
-              <p className="mt-1 text-xs text-gray-400">
-                Used for the client favicon across the app. Klaviyo can auto-fill this when you connect an API key below, but add it manually if their Klaviyo account has no website on file.
-              </p>
-            </div>
+            )}
+          </Field>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-              <textarea
+          <Field label="Notes">
+            {p => (
+              <Textarea
+                {...p}
                 value={form.notes}
                 onChange={e => updateField('notes', e.target.value)}
                 rows={3}
-                className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20 resize-none"
                 placeholder="Any relevant notes about this client..."
               />
-            </div>
+            )}
+          </Field>
         </div>
 
         <div className="bg-white rounded-xl p-6 card-shadow">
@@ -180,42 +232,41 @@ export default function NewClient({ asModal }: NewClientProps) {
             Connect a Klaviyo Private API key to run audits for this client, or skip it to just track proposals
             or other non-audit work. You can connect Klaviyo later from the client page.
           </p>
-          <div className="mt-4">
-            <div className="mb-1 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <label className="block text-sm font-medium text-gray-700">Klaviyo Private API Key</label>
+          <Field
+            className="mt-4"
+            label="Klaviyo Private API Key"
+            error={errors.api_key}
+            aside={
               <KlaviyoApiKeyHelpTrigger className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-brand-primary transition-colors hover:text-brand-primary-dark hover:underline" />
-            </div>
-            <input
-              type="password"
-              value={form.api_key}
-              onChange={e => updateField('api_key', e.target.value)}
-              className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm font-mono focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20"
-              placeholder="pk_... (optional)"
-            />
-          </div>
+            }
+          >
+            {p => (
+              <Input
+                {...p}
+                type="password"
+                value={form.api_key}
+                onChange={e => updateField('api_key', e.target.value)}
+                onBlur={() => checkField('api_key')}
+                className="font-mono"
+                placeholder="pk_... (optional)"
+                autoComplete="off"
+              />
+            )}
+          </Field>
         </div>
 
-        <div className="flex items-center justify-end gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3">
           {error && (
-            <div className="mr-auto text-sm text-red-600 bg-red-50 px-4 py-2.5 rounded-lg">
+            <div role="alert" className="mr-auto text-sm text-red-600 bg-red-50 px-4 py-2.5 rounded-lg">
               {error}
             </div>
           )}
-          <button
-            type="button"
-            onClick={() => navigate('/clients')}
-            className="px-5 py-2.5 text-sm font-medium text-gray-600 hover:text-gray-800 transition-colors"
-          >
+          <Button variant="ghost" onClick={leave}>
             Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="flex items-center gap-2 px-5 py-2.5 gradient-bg text-white text-sm font-medium rounded-lg hover:opacity-90 transition-opacity"
-          >
-            <Save className="w-4 h-4" />
-            {saving ? 'Saving...' : 'Save Client'}
-          </button>
+          </Button>
+          <Button type="submit" loading={saving} loadingText="Saving…" icon={<Save className="w-4 h-4" />}>
+            Save Client
+          </Button>
         </div>
       </form>
     </div>

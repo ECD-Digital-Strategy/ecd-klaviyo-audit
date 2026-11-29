@@ -4,6 +4,7 @@ import SettingsCard from '../ui/SettingsCard';
 import ToggleSwitch from '../ui/ToggleSwitch';
 import { cn } from '../../lib/utils';
 import type { ProposalKnowledgeEntry } from '../../lib/types';
+import { useConfirm } from '../ui/ConfirmProvider';
 
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `k${Date.now()}`);
 
@@ -21,6 +22,7 @@ export default function KnowledgeSettings({
   onChange: (next: ProposalKnowledgeEntry[]) => void;
   inputClass: string;
 }) {
+  const confirm = useConfirm();
   const [open, setOpen] = useState<string | null>(null);
   const update = (id: string, patch: Partial<ProposalKnowledgeEntry>) =>
     onChange(value.map(e => (e.id === id ? { ...e, ...patch, updated_at: new Date().toISOString() } : e)));
@@ -56,7 +58,11 @@ export default function KnowledgeSettings({
                 <ToggleSwitch checked={e.enabled} onChange={v => update(e.id, { enabled: v })} aria-label={e.enabled ? 'Turn off' : 'Turn on'} />
                 <button
                   type="button"
-                  onClick={() => { if (window.confirm(`Remove "${e.title || 'this entry'}"?`)) onChange(value.filter(x => x.id !== e.id)); }}
+                  onClick={async () => {
+                    if (await confirm({ title: `Remove "${e.title || 'this entry'}"?`, confirmLabel: 'Remove', destructive: true })) {
+                      onChange(value.filter(x => x.id !== e.id));
+                    }
+                  }}
                   className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600"
                   aria-label="Remove entry"
                 >

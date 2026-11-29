@@ -36,6 +36,8 @@ export default function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onCancel}
+            // For a destructive question, Enter should not do the damage.
+            autoFocus={destructive}
             className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
           >
             {cancelLabel}
@@ -44,7 +46,7 @@ export default function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            autoFocus
+            autoFocus={!destructive}
             className={`rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${
               destructive ? 'bg-red-600 hover:bg-red-700' : 'bg-brand-primary hover:bg-brand-primary-dark'
             }`}

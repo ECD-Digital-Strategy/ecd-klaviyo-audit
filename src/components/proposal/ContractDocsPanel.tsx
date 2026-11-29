@@ -9,8 +9,10 @@ import {
   updateContractDocument,
 } from '../../lib/proposals-db';
 import type { ContractDocument } from '../../lib/types';
+import { useConfirm } from '../ui/ConfirmProvider';
 
 export default function ContractDocsPanel() {
+  const confirm = useConfirm();
   const toast = useToast();
   const [docs, setDocs] = useState<ContractDocument[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,7 +38,12 @@ export default function ContractDocsPanel() {
   };
 
   const removeDocument = async (doc: ContractDocument) => {
-    if (!window.confirm(`Delete "${doc.name}"? Proposals already sent keep their copy, but it can no longer be attached to new ones.`)) return;
+    if (!(await confirm({
+      title: `Delete "${doc.name}"?`,
+      body: 'Proposals already sent keep their copy, but it can no longer be attached to new ones.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    }))) return;
     setError('');
     try {
       await deleteContractDocument(doc.id);

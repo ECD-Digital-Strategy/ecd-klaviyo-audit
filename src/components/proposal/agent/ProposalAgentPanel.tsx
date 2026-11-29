@@ -18,6 +18,7 @@ import type {
 } from '../../../lib/proposal-agent';
 import type { ProposalAgentAttachment } from '../../../lib/types';
 import { useStickToBottom } from '../../../hooks/useStickToBottom';
+import { useConfirm } from '../../ui/ConfirmProvider';
 
 const TYPING_LABELS = [
   'Thinking',
@@ -428,6 +429,7 @@ export default function ProposalAgentPanel({
   /** line item id -> name map for readable edit previews. */
   itemNames?: Map<string, string>;
 }) {
+  const confirm = useConfirm();
   const {
     isOpen,
     close,
@@ -566,8 +568,8 @@ export default function ProposalAgentPanel({
       loading={conversationsLoading}
       currentId={conversationId}
       onSelect={id => void selectConversation(id)}
-      onDelete={id => {
-        if (window.confirm('Delete this chat? This cannot be undone.')) void deleteConversation(id);
+      onDelete={async id => {
+        if (await confirm({ title: 'Delete this chat?', body: 'This cannot be undone.', confirmLabel: 'Delete chat', destructive: true })) void deleteConversation(id);
       }}
       onBack={closeHistory}
     />

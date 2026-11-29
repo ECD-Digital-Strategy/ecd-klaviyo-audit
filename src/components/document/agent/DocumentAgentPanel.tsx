@@ -12,6 +12,7 @@ import { imagesFromClipboard, isImageAttachment } from '../../../lib/chat-image-
 import type { ProposalAgentAttachment } from '../../../lib/types';
 import { useDocumentAgent, type DocAgentChatMessage, type ConversationSummary } from './DocumentAgentContext';
 import { useStickToBottom } from '../../../hooks/useStickToBottom';
+import { useConfirm } from '../../ui/ConfirmProvider';
 
 
 const TYPING_LABELS = ['Thinking', 'Reading your notes', 'Reviewing templates', 'Drafting the document'];
@@ -187,6 +188,7 @@ function ChatHistoryList({ conversations, loading, currentId, onSelect, onDelete
 }
 
 export default function DocumentAgentPanel() {
+  const confirm = useConfirm();
   const {
     isOpen, close, messages, sending, partsProgress, loadingHistory, error, sendMessage, resetChat,
     historyView, openHistory, closeHistory, conversations, conversationsLoading, conversationId,
@@ -261,7 +263,9 @@ export default function DocumentAgentPanel() {
       loading={conversationsLoading}
       currentId={conversationId}
       onSelect={id => void selectConversation(id)}
-      onDelete={id => { if (window.confirm('Delete this chat? This cannot be undone.')) void deleteConversation(id); }}
+      onDelete={async id => {
+        if (await confirm({ title: 'Delete this chat?', body: 'This cannot be undone.', confirmLabel: 'Delete chat', destructive: true })) void deleteConversation(id);
+      }}
       onBack={closeHistory}
     />
   ) : (

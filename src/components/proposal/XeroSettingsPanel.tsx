@@ -15,6 +15,7 @@ import {
   type XeroAccount,
   type XeroStatus,
 } from '../../lib/xero';
+import { useConfirm } from '../ui/ConfirmProvider';
 
 /**
  * What happens in Xero when a client signs, in plain words, with what is switched
@@ -106,6 +107,7 @@ function XeroHowItWorks() {
 
 /** Connect the agency's Xero org and choose where signed proposals post to. */
 export default function XeroSettingsPanel() {
+  const confirm = useConfirm();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const [status, setStatus] = useState<XeroStatus | null>(null);
@@ -157,7 +159,12 @@ export default function XeroSettingsPanel() {
   };
 
   const disconnect = async () => {
-    if (!window.confirm('Disconnect Xero? Signed proposals will stop creating draft invoices until you reconnect.')) return;
+    if (!(await confirm({
+      title: 'Disconnect Xero?',
+      body: 'Signed proposals will stop creating draft invoices until you reconnect.',
+      confirmLabel: 'Disconnect',
+      destructive: true,
+    }))) return;
     setBusy('disconnect');
     try {
       await disconnectXero();

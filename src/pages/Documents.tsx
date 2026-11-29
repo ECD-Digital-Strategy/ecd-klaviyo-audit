@@ -15,6 +15,7 @@ import { applyDraftAsNewDocument, type DocDraftPayload } from '../lib/document-a
 import { linkDocConversationToDocument } from '../lib/document-agent-db';
 import { isPastValidUntil } from '../lib/valid-until';
 import type { Document, DocumentDisplayStatus } from '../lib/types';
+import Tabs from '../components/ui/Tabs';
 
 const TABS = [
   { id: 'overview', label: 'Documents', icon: FileText },
@@ -202,20 +203,12 @@ export default function Documents() {
           />
 
           <div className="p-4 md:p-8 animate-fade-in">
-            <div className="mb-6 flex gap-2 border-b border-gray-100 pb-3 overflow-x-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap">
-              {TABS.map(t => (
-                <button
-                  key={t.id}
-                  onClick={() => setSearchParams(t.id === 'overview' ? {} : { tab: t.id }, { replace: true })}
-                  className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-                    tab === t.id ? 'bg-brand-primary/10 text-brand-primary' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'
-                  }`}
-                >
-                  <t.icon className="h-4 w-4" />
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <Tabs
+              label="Document sections"
+              items={TABS}
+              value={tab}
+              onChange={id => setSearchParams(id === 'overview' ? {} : { tab: id }, { replace: true })}
+            />
 
             {tab === 'overview' && (
               <>

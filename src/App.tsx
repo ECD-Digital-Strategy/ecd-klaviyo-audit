@@ -6,6 +6,7 @@ import { canAccessArea } from './lib/access';
 import Modal from './components/ui/Modal';
 import AppPreloader from './components/ui/AppPreloader';
 import { ToastProvider } from './components/ui/Toast';
+import { ConfirmProvider } from './components/ui/ConfirmProvider';
 import { PlatformSettingsProvider } from './contexts/PlatformSettingsContext';
 import { canUseOutreach } from './lib/outreach-access';
 import { safeInternalPath } from './lib/safe-redirect';
@@ -276,9 +277,11 @@ export default function App() {
       <BrowserRouter>
         <AuthProvider>
           <ToastProvider>
-            <PlatformSettingsProvider>
-              <AppRoutes />
-            </PlatformSettingsProvider>
+            <ConfirmProvider>
+              <PlatformSettingsProvider>
+                <AppRoutes />
+              </PlatformSettingsProvider>
+            </ConfirmProvider>
           </ToastProvider>
         </AuthProvider>
       </BrowserRouter>

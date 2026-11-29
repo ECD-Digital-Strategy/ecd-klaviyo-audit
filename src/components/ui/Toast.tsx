@@ -1,12 +1,16 @@
 import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { AlertCircle, Check } from 'lucide-react';
 
 interface Toast {
   id: number;
   message: string;
+  tone: 'success' | 'error';
 }
 
-const ToastContext = createContext<(message: string) => void>(() => {});
+type ToastOptions = { tone?: 'success' | 'error' };
+type ShowToast = (message: string, options?: ToastOptions) => void;
+
+const ToastContext = createContext<ShowToast>(() => {});
 
 let savedToastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -27,12 +31,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const counter = useRef(0);
 
-  const showToast = useCallback((message: string) => {
+  const showToast = useCallback<ShowToast>((message, options) => {
     const id = ++counter.current;
-    setToasts(prev => [...prev, { id, message }]);
+    const tone = options?.tone ?? 'success';
+    setToasts(prev => [...prev, { id, message, tone }]);
+    // An error needs reading, not a glance: it stays longer.
     setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
-    }, 2200);
+    }, tone === 'error' ? 6000 : 2200);
   }, []);
 
   return (
@@ -42,9 +48,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map(t => (
           <div
             key={t.id}
-            className="flex items-center gap-1.5 rounded-md border border-gray-200/80 bg-white/95 px-2.5 py-1.5 text-xs font-medium text-gray-600 shadow-sm backdrop-blur-sm animate-slide-up pointer-events-auto"
+            role={t.tone === 'error' ? 'alert' : 'status'}
+            className={`flex max-w-sm items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium shadow-sm backdrop-blur-sm animate-slide-up pointer-events-auto ${
+              t.tone === 'error'
+                ? 'border-red-200 bg-red-50/95 text-red-700'
+                : 'border-gray-200/80 bg-white/95 text-gray-600'
+            }`}
           >
-            <Check className="h-3 w-3 shrink-0 text-emerald-500" strokeWidth={2.5} />
+            {t.tone === 'error'
+              ? <AlertCircle className="h-3.5 w-3.5 shrink-0 text-red-500" strokeWidth={2.5} />
+              : <Check className="h-3 w-3 shrink-0 text-emerald-500" strokeWidth={2.5} />}
             {t.message}
           </div>
         ))}

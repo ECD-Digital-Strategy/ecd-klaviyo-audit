@@ -4,6 +4,7 @@ import { welcomeAction } from '../../lib/invoice-sending';
 import { useFocusTarget } from '../../lib/use-focus-target';
 import { useToast } from '../ui/Toast';
 import type { Proposal, WelcomeEmailRecord } from '../../lib/types';
+import { useConfirm } from '../ui/ConfirmProvider';
 
 // The welcome email after signing (Xiomara 2026-11-03, Emil 2026-11-04): the
 // invoice, launch call times, the forms and the intake form in one email from the
@@ -25,6 +26,7 @@ const PILL: Record<WelcomeEmailRecord['status'], { label: string; cls: string }>
 };
 
 export default function WelcomeEmailCard({ proposal, onChanged }: { proposal: Proposal; onChanged: () => void }) {
+  const confirm = useConfirm();
   const toast = useToast();
   const [rec, setRec] = useState<WelcomeEmailRecord | null>(proposal.welcome_email ?? null);
   const [subject, setSubject] = useState(rec?.subject ?? '');
@@ -52,7 +54,7 @@ export default function WelcomeEmailCard({ proposal, onChanged }: { proposal: Pr
     done: string,
     opts: { confirm?: string; edit?: boolean } = {},
   ) => {
-    if (opts.confirm && !window.confirm(opts.confirm)) return;
+    if (opts.confirm && !(await confirm({ title: opts.confirm, confirmLabel: 'Continue' }))) return;
     setBusy(label);
     try {
       const next = await welcomeAction(action, proposal.id, opts.edit ? { subject, body } : {});

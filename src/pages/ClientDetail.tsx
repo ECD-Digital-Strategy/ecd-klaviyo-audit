@@ -32,8 +32,10 @@ import { canAccessArea } from '../lib/access';
 import { supabase } from '../lib/supabase';
 import Modal from '../components/ui/Modal';
 import { KlaviyoApiKeyHelpTrigger } from '../components/klaviyo/KlaviyoApiKeyHelpModal';
+import { useToast } from '../components/ui/Toast';
 
 export default function ClientDetail() {
+  const toast = useToast();
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -291,7 +293,7 @@ export default function ClientDetail() {
                   setDeleteConfirmOpen(false);
                   setDeletingAudit(null);
                 } catch (err: unknown) {
-                  alert(err instanceof Error ? err.message : 'Failed to delete audit');
+                  toast(err instanceof Error ? err.message : 'Failed to delete audit', { tone: 'error' });
                 } finally {
                   setDeleting(false);
                 }

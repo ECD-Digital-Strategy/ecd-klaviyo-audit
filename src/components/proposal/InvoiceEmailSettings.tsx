@@ -19,6 +19,7 @@ import {
 import type { InvoicingSettings } from '../../lib/types';
 import { useFocusTarget } from '../../lib/use-focus-target';
 import { businessDate } from '../../lib/valid-until';
+import { useConfirm } from '../ui/ConfirmProvider';
 
 // Proposal settings: invoices emailed to the client from a person's own Gmail
 // (Emil + Isa, 2026-11-02; see src/lib/invoice-sending.ts). Everyone who may send
@@ -47,6 +48,7 @@ export default function InvoiceEmailSettings({
   onChange: (next: InvoicingSettings) => void;
   inputClass: string;
 }) {
+  const confirm = useConfirm();
   const toast = useToast();
   const [status, setStatus] = useState<GmailStatus | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -192,11 +194,16 @@ description="When a client signs, the email with their implementation invoice (P
                     busy={busy}
                     onTest={() => run('test', async () => { const r = await sendGmailTest(); toast(`Test sent to ${c.email}, ${signatureNote(r.signature)}`); })}
                     onReconnect={() => run('connect', connectGmail)}
-                    onRemove={() => {
-                      const msg = c.is_me
-                        ? 'Disconnect your Gmail? Invoices picked to come from you will go to you to forward instead.'
-                        : `Disconnect ${c.name}'s Gmail? Invoices picked to come from them will go to them to forward instead.`;
-                      if (window.confirm(msg)) void run(`remove-${c.user_id}`, () => disconnectGmail(c.is_me ? undefined : c.user_id), 'Gmail disconnected');
+                    onRemove={async () => {
+                      const ok = await confirm({
+                        title: c.is_me ? 'Disconnect your Gmail?' : `Disconnect ${c.name}'s Gmail?`,
+                        body: c.is_me
+                          ? 'Invoices picked to come from you will go to you to forward instead.'
+                          : 'Invoices picked to come from them will go to them to forward instead.',
+                        confirmLabel: 'Disconnect',
+                        destructive: true,
+                      });
+                      if (ok) void run(`remove-${c.user_id}`, () => disconnectGmail(c.is_me ? undefined : c.user_id), 'Gmail disconnected');
                     }}
                   />
                 ))}

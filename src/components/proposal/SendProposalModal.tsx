@@ -141,6 +141,9 @@ export default function SendProposalModal({ open, proposal, client, onClose, onS
       title={isResend ? 'Resend proposal' : 'Send proposal'}
       onClose={() => (sending ? undefined : onClose())}
       className={step === 'confirm' ? 'max-w-2xl' : 'max-w-lg'}
+      // A typed personal message is the one thing here worth keeping.
+      dirty={!sending && message.trim() !== ''}
+      dirtyMessage="Closing this loses the personal message you wrote."
     >
       {/* Nothing here sends until the second stage, and a button called Continue
           does not say that on its own. The rail names both stages and marks the

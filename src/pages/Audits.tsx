@@ -34,6 +34,8 @@ import PlatformReportSettingsPanel from '../components/admin/PlatformReportSetti
 import BenchmarkSettingsPanel from '../components/admin/BenchmarkSettingsPanel';
 import CoreFlowStandardsPanel from '../components/admin/CoreFlowStandardsPanel';
 import EmailLibraryPanel from '../components/admin/EmailLibraryPanel';
+import { useToast } from '../components/ui/Toast';
+import Tabs from '../components/ui/Tabs';
 
 const TABS = [
   { id: 'overview', label: 'Audits', icon: ClipboardCheck, adminOnly: false },
@@ -46,6 +48,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id'];
 
 export default function Audits() {
+  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const { hasRole, user } = useAuth();
@@ -142,22 +145,12 @@ export default function Audits() {
 
       <div className="p-4 md:p-8 animate-fade-in">
         {availableTabs.length > 1 && (
-          <div className="flex gap-2 mb-6 border-b border-gray-100 pb-3 overflow-x-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap">
-            {availableTabs.map(t => (
-              <button
-                key={t.id}
-                onClick={() => setSearchParams(t.id === 'overview' ? {} : { tab: t.id }, { replace: true })}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  tab === t.id
-                    ? 'bg-brand-primary/10 text-brand-primary'
-                    : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-                }`}
-              >
-                <t.icon className="w-4 h-4" />
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            label="Audit sections"
+            items={availableTabs}
+            value={tab}
+            onChange={id => setSearchParams(id === 'overview' ? {} : { tab: id }, { replace: true })}
+          />
         )}
 
         {tab === 'report_display' && <PlatformReportSettingsPanel />}
@@ -211,7 +204,7 @@ export default function Audits() {
                     setDeleteConfirmOpen(false);
                     setDeletingAudit(null);
                   } catch (err: unknown) {
-                    alert(err instanceof Error ? err.message : 'Failed to delete audit');
+                    toast(err instanceof Error ? err.message : 'Failed to delete audit', { tone: 'error' });
                   } finally {
                     setDeleting(false);
                   }

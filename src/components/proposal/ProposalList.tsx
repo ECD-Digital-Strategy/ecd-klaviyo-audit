@@ -247,7 +247,7 @@ export default function ProposalList({ proposals, onDeleted, onUpdated, emptyAct
                   onDeleted(deletingProposal.id);
                   setDeletingProposal(null);
                 } catch (err: unknown) {
-                  alert(err instanceof Error ? err.message : 'Failed to delete proposal');
+                  toast(err instanceof Error ? err.message : 'Failed to delete proposal', { tone: 'error' });
                 } finally {
                   setDeleting(false);
                 }

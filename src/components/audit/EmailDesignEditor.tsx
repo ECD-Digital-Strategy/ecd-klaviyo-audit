@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Mail, Maximize2, RefreshCw, X as XIcon, Palette } from 'lucide-react';
 import AnnotationLayer from './AnnotationLayer';
 import ClientEmailPickerModal from './ClientEmailPickerModal';
+import Drawer from '../ui/Drawer';
 import { Select, SelectContent, SelectItem, SelectItemText, SelectTrigger, SelectValue } from '../ui/select';
 import type { Annotation, Audit, AuditEmailDesign, AuditSection, IndustryEmailLibrary } from '../../lib/types';
 import {
@@ -231,32 +232,10 @@ export function EmailDesignDrawer({
   title?: string;
   children: ReactNode;
 }) {
-  if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button
-        type="button"
-        className="absolute inset-0 bg-black/30"
-        aria-label="Close email design editor"
-        onClick={onClose}
-      />
-      <div className="relative flex h-full w-full max-w-6xl flex-col bg-white shadow-2xl">
-        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-gray-100 px-5 py-3">
-          <h3 className="min-w-0 truncate text-sm font-semibold text-gray-900">{title}</h3>
-          <div className="flex shrink-0 items-center gap-4">
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100"
-            >
-              <XIcon className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6">{children}</div>
-      </div>
-    </div>
+    <Drawer open={open} onClose={onClose} title={title} className="max-w-6xl">
+      {children}
+    </Drawer>
   );
 }
 

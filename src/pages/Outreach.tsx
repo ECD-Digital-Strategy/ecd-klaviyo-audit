@@ -41,6 +41,8 @@ import {
   type ScreenResult,
 } from '../lib/outreach';
 import { connectGmail } from '../lib/invoice-sending';
+import { useConfirm } from '../components/ui/ConfirmProvider';
+import Tabs from '../components/ui/Tabs';
 
 // Outreach (Emil, 2026-11-01, sending added 2026-11-02): see src/lib/outreach.ts.
 // Three tabs (2026-11-02): Overview (where things stand, and every email sent),
@@ -132,22 +134,15 @@ export default function Outreach() {
   return (
     <div className="flex flex-1 flex-col">
       <TopBar title="Outreach" subtitle="Free website audits for cold outreach. You approve every email." />
-      <div className="border-b border-gray-200 bg-white px-4 md:px-8">
-        <nav className="flex gap-1" aria-label="Outreach sections">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setTab(t.key)}
-              aria-current={tab === t.key ? 'page' : undefined}
-              className={`border-b-2 px-3 py-3 text-sm font-medium transition-colors ${tab === t.key ? 'border-brand-primary text-brand-primary' : 'border-transparent text-gray-500 hover:text-gray-800'}`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
-      </div>
       <div className="space-y-8 p-4 md:p-8">
+        {/* The same tab bar as Audits, Proposals and Documents. */}
+        <Tabs
+          label="Outreach sections"
+          items={TABS.map(t => ({ id: t.key, label: t.label }))}
+          value={tab}
+          onChange={setTab}
+          className="!mb-0"
+        />
         {tab === 'overview' && (
           <OverviewTab prospects={prospects ?? []} sending={sending} onOpenProspects={() => setTab('prospects')} />
         )}
@@ -249,6 +244,7 @@ function ProspectCard({
   canSend: boolean;
   onChanged: () => Promise<void>;
 }) {
+  const confirm = useConfirm();
   const showToast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [subject, setSubject] = useState(p.email_subject ?? '');
@@ -443,7 +439,11 @@ function ProspectCard({
               type="button"
               disabled={busy !== null}
               title="Stop all emails and never contact this company again"
-              onClick={() => { if (window.confirm(`Never contact ${name} again?`)) void run('dnc', () => doNotContact(p.id)); }}
+              onClick={async () => {
+                if (await confirm({ title: `Never contact ${name} again?`, body: 'All emails to them stop, now and in future runs.', confirmLabel: 'Do not contact', destructive: true })) {
+                  void run('dnc', () => doNotContact(p.id));
+                }
+              }}
               className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-800"
             >
               Do not contact
@@ -598,6 +598,7 @@ function ContactBadge({ prospect: p }: { prospect: OutreachProspect }) {
 
 /** The Hunter key for decision-maker lookups, on the Settings tab. */
 function HunterSection() {
+  const confirm = useConfirm();
   const showToast = useToast();
   const [status, setStatus] = useState<HunterStatus | null>(null);
   const [key, setKey] = useState('');
@@ -646,7 +647,9 @@ function HunterSection() {
           <button
             type="button"
             disabled={busy}
-            onClick={() => { if (window.confirm('Disconnect Hunter?')) void act(disconnectHunter, 'Hunter disconnected'); }}
+            onClick={async () => {
+              if (await confirm({ title: 'Disconnect Hunter?', confirmLabel: 'Disconnect', destructive: true })) void act(disconnectHunter, 'Hunter disconnected');
+            }}
             className="text-xs text-gray-400 hover:text-gray-700"
           >
             Disconnect
@@ -913,6 +916,7 @@ function OverviewTab({
 }
 
 function SettingsTab({ status, onChanged }: { status: OutreachSendStatus | null; onChanged: () => Promise<void> }) {
+  const confirm = useConfirm();
   const showToast = useToast();
   const [user, setUser] = useState('');
   const [pass, setPass] = useState('');
@@ -1045,8 +1049,8 @@ function SettingsTab({ status, onChanged }: { status: OutreachSendStatus | null;
               <button
                 type="button"
                 disabled={busy !== null}
-                onClick={() => {
-                  if (window.confirm('Disconnect the mailbox? Queued emails wait until you connect it again.')) {
+                onClick={async () => {
+                  if (await confirm({ title: 'Disconnect the mailbox?', body: 'Queued emails wait until you connect it again.', confirmLabel: 'Disconnect', destructive: true })) {
                     void run('disconnect', disconnectMailbox, 'Mailbox disconnected');
                   }
                 }}

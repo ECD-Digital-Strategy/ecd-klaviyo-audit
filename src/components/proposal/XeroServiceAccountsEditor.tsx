@@ -10,6 +10,7 @@ import {
   type XeroAccount,
   type XeroServiceAccount,
 } from '../../lib/xero';
+import { useConfirm } from '../ui/ConfirmProvider';
 
 /** A Xero account code: a dropdown of real accounts when we have them, and a
  * plain code box when we do not, so the mapping can be filled in before the
@@ -62,6 +63,7 @@ const slugify = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]+/
  * second column is for.
  */
 export default function XeroServiceAccountsEditor({ accounts }: { accounts: XeroAccount[] }) {
+  const confirm = useConfirm();
   const toast = useToast();
   const [rows, setRows] = useState<XeroServiceAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -107,7 +109,12 @@ export default function XeroServiceAccountsEditor({ accounts }: { accounts: Xero
     const row = rows[index];
     // A saved row has to go from the database too, or it reappears on reload.
     if (row.service_key) {
-      if (!window.confirm(`Remove ${row.name || row.service_key}? Proposal lines already using it will block invoicing until they are re-categorised.`)) return;
+      if (!(await confirm({
+        title: `Remove ${row.name || row.service_key}?`,
+        body: 'Proposal lines already using it will block invoicing until they are re-categorised.',
+        confirmLabel: 'Remove',
+        destructive: true,
+      }))) return;
       try {
         await deleteXeroServiceAccount(row.service_key);
       } catch (e) {

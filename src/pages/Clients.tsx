@@ -12,6 +12,7 @@ import { supabase } from '../lib/supabase';
 import Modal from '../components/ui/Modal';
 import HoverTooltip from '../components/ui/HoverTooltip';
 import { Select, SelectContent, SelectItem, SelectItemText, SelectTrigger, SelectValue } from '../components/ui/select';
+import { useToast } from '../components/ui/Toast';
 
 const PAGE_SIZE = 102;
 
@@ -95,6 +96,7 @@ function CrmSyncButton() {
 }
 
 export default function Clients() {
+  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const { hasRole } = useAuth();
@@ -226,7 +228,7 @@ export default function Clients() {
                     setDeleteConfirmOpen(false);
                     setDeletingClient(null);
                   } catch (err: unknown) {
-                    alert(err instanceof Error ? err.message : 'Failed to delete client');
+                    toast(err instanceof Error ? err.message : 'Failed to delete client', { tone: 'error' });
                   } finally {
                     setDeleting(false);
                   }

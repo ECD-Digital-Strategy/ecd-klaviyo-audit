@@ -17,6 +17,7 @@ import { availableYears, type ProposalYear } from '../lib/proposal-year';
 import { applyDraftAsNewProposal, ApplyCancelled, type ProposalDraftPayload } from '../lib/proposal-agent';
 import { linkConversationToProposal } from '../lib/proposal-agent-db';
 import type { Client, Proposal } from '../lib/types';
+import Tabs from '../components/ui/Tabs';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: FileSignature },
@@ -278,33 +279,15 @@ export default function Proposals() {
       />
 
       <div className="p-4 md:p-8 animate-fade-in">
-        <div className="flex items-center gap-2 mb-6 border-b border-gray-100 pb-3">
-          {/* The tabs scroll sideways on a phone; the year picker stays outside
-              the scrolling strip so its menu is never clipped. */}
-          <div className="flex min-w-0 items-center gap-2 overflow-x-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap">
-          {TABS.map(t => (
-            <button
-              key={t.id}
-              onClick={() => setSearchParams(t.id === 'overview' ? {} : { tab: t.id }, { replace: true })}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                tab === t.id
-                  ? 'bg-brand-primary/10 text-brand-primary'
-                  : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-              }`}
-            >
-              <t.icon className="w-4 h-4" />
-              {t.label}
-            </button>
-          ))}
-          </div>
-          {/* The window the figures below answer for. Only on Overview, since
-              Templates, Contract Docs and Settings have nothing to filter. */}
-          {tab === 'overview' && (
-            <div className="ml-auto">
-              <YearPicker value={year} onChange={setYear} years={years} />
-            </div>
-          )}
-        </div>
+        <Tabs
+          label="Proposal sections"
+          items={TABS}
+          value={tab}
+          onChange={id => setSearchParams(id === 'overview' ? {} : { tab: id }, { replace: true })}
+          // The window the figures below answer for. Only on Overview, since
+          // Templates, Contract Docs and Settings have nothing to filter.
+          trailing={tab === 'overview' ? <YearPicker value={year} onChange={setYear} years={years} /> : undefined}
+        />
 
         {tab === 'overview' && (
           <>

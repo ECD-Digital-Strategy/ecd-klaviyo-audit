@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import TopBar from '../components/layout/TopBar';
+import { useModalDirty } from '../components/ui/modal-context';
 import AuditWizardStepper from '../components/audit/AuditWizardStepper';
 import ClientSearchSelect from '../components/audit/ClientSearchSelect';
 import { useAuth } from '../contexts/AuthContext';
@@ -110,6 +111,9 @@ export default function NewAudit({ asModal }: NewAuditProps) {
   const [step, setStep] = useState(0);
   const [auditType, setAuditType] = useState<AuditType | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  // Once a type is picked there is setup to lose: closing the popup asks first.
+  // Not while creating, which navigates away on success.
+  useModalDirty(auditType !== null && !analyzing);
   const [error, setError] = useState('');
   const [form, setForm] = useState({
     clientId: '',
