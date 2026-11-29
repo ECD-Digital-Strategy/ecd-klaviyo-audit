@@ -13,6 +13,22 @@ import { useEffect, useRef, type RefObject } from 'react';
 
 const stack: symbol[] = [];
 
+// The element focused before the current one. A dialog whose button takes focus
+// on mount (autoFocus) has already moved focus by the time its effect runs, so
+// "what opened me" is the one before.
+let lastFocused: HTMLElement | null = null;
+let previousFocused: HTMLElement | null = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'focusin',
+    e => {
+      previousFocused = lastFocused;
+      lastFocused = e.target as HTMLElement;
+    },
+    true,
+  );
+}
+
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
@@ -34,7 +50,8 @@ export function useOverlay(
     if (!open) return;
     const id = Symbol('overlay');
     stack.push(id);
-    const opener = document.activeElement as HTMLElement | null;
+    const active = document.activeElement as HTMLElement | null;
+    const opener = active && panelRef.current?.contains(active) ? previousFocused : active;
 
     // Focus in: an element marked autofocus, else the first control that is
     // not the close button, else the panel itself.
