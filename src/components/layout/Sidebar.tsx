@@ -129,6 +129,9 @@ export default function Sidebar({ collapsed: collapsedProp, onCollapsedChange }:
             key={item.to}
             to={item.to}
             end={item.to === '/'}
+            // Collapsed, the icon is all that shows: name it for hover and screen readers.
+            title={collapsed ? item.label : undefined}
+            aria-label={collapsed ? item.label : undefined}
             className={linkClass}
             onMouseEnter={() => { void NAV_PREFETCH[item.to]?.(); }}
           >
@@ -139,7 +142,7 @@ export default function Sidebar({ collapsed: collapsedProp, onCollapsedChange }:
 
         {/* Cold outreach with free web audits (Emil, 2026-11-01): Emil only, for now. */}
         {canUseOutreach(user?.email) && (
-          <NavLink to="/outreach" className={linkClass}>
+          <NavLink to="/outreach" className={linkClass} title={collapsed ? 'Outreach' : undefined} aria-label={collapsed ? 'Outreach' : undefined}>
             <Send className="w-[18px] h-[18px] shrink-0" />
             {!collapsed && <span>Outreach</span>}
           </NavLink>
@@ -158,6 +161,8 @@ export default function Sidebar({ collapsed: collapsedProp, onCollapsedChange }:
               <NavLink
                 key={item.to}
                 to={item.to}
+                title={collapsed ? item.label : undefined}
+                aria-label={collapsed ? item.label : undefined}
                 className={linkClass}
                 onMouseEnter={() => { void item.prefetch?.(); }}
               >
@@ -173,6 +178,7 @@ export default function Sidebar({ collapsed: collapsedProp, onCollapsedChange }:
           type="button"
           onClick={() => setAppsOpen(o => !o)}
           aria-expanded={appsOpen}
+          aria-label={collapsed ? 'Apps' : undefined}
           className={`md:hidden w-full ${linkClass({ isActive: appsOpen })}`}
         >
           <LayoutGrid className="w-[18px] h-[18px] shrink-0" />
@@ -239,7 +245,10 @@ export default function Sidebar({ collapsed: collapsedProp, onCollapsedChange }:
       </div>
 
       <button
+        type="button"
         onClick={() => setCollapsed(!collapsed)}
+        aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
+        title={collapsed ? 'Expand menu' : 'Collapse menu'}
         className="absolute -right-3 top-20 w-6 h-6 bg-white border border-gray-200 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-600 transition-colors shadow-sm"
       >
         {collapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronLeft className="w-3 h-3" />}

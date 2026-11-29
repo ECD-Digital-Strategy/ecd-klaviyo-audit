@@ -47,6 +47,11 @@ const WEB_STEPS: WizardStep[] = [
 
 type NewAuditProps = { asModal?: boolean };
 
+/** A Klaviyo private API key: "pk_" and then the key itself. */
+function looksLikeKlaviyoKey(value: string): boolean {
+  return /^pk_[A-Za-z0-9]{10,}$/.test(value.trim());
+}
+
 /** Best-effort guess of a store's *.myshopify.com domain from its public URL,
  * e.g. https://www.powerplanter.com -> powerplanter.myshopify.com. Editable. */
 function guessShopifyDomain(url: string): string {
@@ -571,7 +576,9 @@ export default function NewAudit({ asModal }: NewAuditProps) {
   const canProceed = () => {
     if (stepKey === 'type') return auditType !== null;
     if (stepKey === 'prospect') return form.companyName;
-    if (stepKey === 'klaviyo_connection') return hasSavedKlaviyoConnection || form.apiKey;
+    // Klaviyo private keys start with pk_: catching a pasted public key or a
+    // stray value here beats a draft audit that fails on its first run.
+    if (stepKey === 'klaviyo_connection') return hasSavedKlaviyoConnection || looksLikeKlaviyoKey(form.apiKey);
     if (stepKey === 'web_setup') {
       const hasWebsite = /^(https?:\/\/)?[^\s.]+\.[^\s]{2,}/i.test(form.websiteUrl.trim());
       // A connection, or a deliberate decision to go without one. Store data is
@@ -583,6 +590,24 @@ export default function NewAudit({ asModal }: NewAuditProps) {
     return true;
   };
 
+  /** Why Continue is greyed out, in words, so nobody has to guess. */
+  const blockedReason = (): string | null => {
+    if (canProceed()) return null;
+    if (stepKey === 'prospect') return 'Add the company name to continue.';
+    if (stepKey === 'klaviyo_connection') {
+      return form.apiKey.trim()
+        ? 'That does not look like a private API key. Klaviyo private keys start with pk_.'
+        : 'Paste the Klaviyo private API key to continue.';
+    }
+    if (stepKey === 'web_setup') {
+      const hasWebsite = /^(https?:\/\/)?[^\s.]+\.[^\s]{2,}/i.test(form.websiteUrl.trim());
+      if (!form.websiteUrl.trim()) return 'Add the website address to continue.';
+      if (!hasWebsite) return 'Enter a full website address, like https://store.com.';
+      return 'Connect the store, or tick "Run the audit without store data".';
+    }
+    return null;
+  };
+
   /** The website step is still working something out: the pages this audit will
    *  capture, or whether we can reach the store. Continue waits for both. */
   const verifyingWebSetup = stepKey === 'web_setup' && (detectingPages || storeChecking);
@@ -590,18 +615,22 @@ export default function NewAudit({ asModal }: NewAuditProps) {
   const body = (
     <div className={asModal ? 'p-5' : 'p-8 max-w-4xl'}>
       <style>{``}</style>
-      {!asModal && (
+      {/* Leaving the wizard only: moving between steps is the Back button at
+          the bottom, so there are not two back controls on one screen. */}
+      {!asModal && step === 0 && (
         <button
-          onClick={() => step > 0 ? setStep(step - 1) : navigate('/')}
+          onClick={() => navigate('/audits')}
           className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 mb-6 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          {step > 0 ? 'Previous Step' : 'Back to Dashboard'}
+          Back to Audits
         </button>
       )}
 
-        <div className="bg-white rounded-xl p-6 card-shadow mb-8">
-          <AuditWizardStepper steps={steps} currentStep={step} />
+        <div className="bg-white rounded-xl p-5 card-shadow mb-8">
+          {/* Until a type is picked the remaining steps are unknown (Klaviyo has
+              five, Web four), so only the first one shows. */}
+          <AuditWizardStepper steps={auditType ? steps : steps.slice(0, 1)} currentStep={step} />
         </div>
 
         {stepKey === 'type' && (
@@ -679,8 +708,11 @@ export default function NewAudit({ asModal }: NewAuditProps) {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Company Name</label>
+                <label htmlFor="na-company" className="block text-sm font-medium text-gray-700 mb-1">Company Name <span className="text-red-500" aria-hidden>*</span></label>
                 <input
+                  id="na-company"
+                  required
+                  aria-required="true"
                   type="text"
                   value={form.companyName}
                   onChange={e => updateField('companyName', e.target.value)}
@@ -689,8 +721,9 @@ export default function NewAudit({ asModal }: NewAuditProps) {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Contact Name</label>
+                <label htmlFor="na-contact" className="block text-sm font-medium text-gray-700 mb-1">Contact Name</label>
                 <input
+                  id="na-contact"
                   type="text"
                   value={form.clientName}
                   onChange={e => updateField('clientName', e.target.value)}
@@ -718,9 +751,12 @@ export default function NewAudit({ asModal }: NewAuditProps) {
 
             <div className="space-y-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Website URL (homepage)</label>
+                <label htmlFor="na-website" className="block text-sm font-medium text-gray-700 mb-1">Website URL (homepage) <span className="text-red-500" aria-hidden>*</span></label>
                 <div className="relative">
                   <input
+                    id="na-website"
+                    required
+                    aria-required="true"
                     type="url"
                     value={form.websiteUrl}
                     onChange={e => updateField('websiteUrl', e.target.value)}
@@ -828,10 +864,12 @@ export default function NewAudit({ asModal }: NewAuditProps) {
             ) : (
             <div>
                 <div className="mb-1 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <label className="block text-sm font-medium text-gray-700">Klaviyo Private API Key</label>
+                  <label htmlFor="na-klaviyo-key" className="block text-sm font-medium text-gray-700">Klaviyo Private API Key <span className="text-red-500" aria-hidden>*</span></label>
                   <KlaviyoApiKeyHelpTrigger className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-brand-primary transition-colors hover:text-brand-primary-dark hover:underline" />
                 </div>
               <input
+                id="na-klaviyo-key"
+                aria-required="true"
                 type="password"
                 value={form.apiKey}
                 onChange={e => updateField('apiKey', e.target.value)}
@@ -987,6 +1025,11 @@ export default function NewAudit({ asModal }: NewAuditProps) {
             </button>
           )}
         </div>
+        {!verifyingWebSetup && !analyzing && blockedReason() && (
+          <p className="mt-2 mx-auto w-full max-w-2xl text-right text-xs text-gray-500" role="status">
+            {blockedReason()}
+          </p>
+        )}
       </div>
   );
 

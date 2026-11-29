@@ -228,7 +228,9 @@ function PlayCard({
           </span>
         </h4>
         {(play.metric || editMode) && (
-          <div className="shrink-0 rounded-xl border border-brand-primary/15 bg-white px-3 py-2 text-right">
+          // Capped to the card: a long figure ("65% of orders use a discount…")
+          // was wider than a phone screen and pushed the page sideways.
+          <div className="min-w-0 max-w-full rounded-xl border border-brand-primary/15 bg-white px-3 py-2 sm:max-w-xs sm:text-right">
             <p className="text-sm font-semibold tabular-nums text-brand-primary">
               <EditablePlainText value={play.metric} onSave={(v) => onEdit('metric', v)} placeholder="headline figure" />
             </p>
@@ -316,10 +318,12 @@ function channelName(raw: string): string {
  *  a column than label-left/value-right separated by empty space. */
 function LeaderRow({ label, value }: { label: string; value: string | number }) {
   return (
+    // Label and value may shrink and wrap: two long ones side by side were
+    // wider than a phone and pushed the public report sideways.
     <li className="flex items-baseline gap-2">
-      <span className="shrink-0 text-gray-600">{label}</span>
+      <span className="min-w-0 text-gray-600">{label}</span>
       <span className="min-w-[1rem] flex-1 translate-y-[-0.2em] border-b border-dotted border-gray-300" aria-hidden />
-      <span className="shrink-0 font-medium tabular-nums text-gray-900">{value}</span>
+      <span className="min-w-0 text-right font-medium tabular-nums text-gray-900">{value}</span>
     </li>
   );
 }

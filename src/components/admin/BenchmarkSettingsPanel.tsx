@@ -351,7 +351,7 @@ export default function BenchmarkSettingsPanel() {
       >
         <RangeRow
           label="Open rate"
-          hint="Apple MPP often inflates opens — interpret with caution."
+          hint="Apple MPP often inflates opens, so read them with caution."
           lowKey="openRateLow"
           highKey="openRateHigh"
           lowValue={form.openRateLow}

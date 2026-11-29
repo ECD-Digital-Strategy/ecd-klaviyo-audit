@@ -19,7 +19,7 @@ import type { Document, DocumentDisplayStatus } from '../lib/types';
 const TABS = [
   { id: 'overview', label: 'Documents', icon: FileText },
   { id: 'templates', label: 'Templates', icon: LayoutTemplate },
-  { id: 'settings', label: 'Settings', icon: Settings2 },
+  { id: 'settings', label: 'Document settings', icon: Settings2 },
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
@@ -201,8 +201,8 @@ export default function Documents() {
             }
           />
 
-          <div className="p-8 animate-fade-in">
-            <div className="mb-6 flex gap-2 border-b border-gray-100 pb-3">
+          <div className="p-4 md:p-8 animate-fade-in">
+            <div className="mb-6 flex gap-2 border-b border-gray-100 pb-3 overflow-x-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap">
               {TABS.map(t => (
                 <button
                   key={t.id}

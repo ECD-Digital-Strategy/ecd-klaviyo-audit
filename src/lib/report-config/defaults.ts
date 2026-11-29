@@ -151,7 +151,7 @@ export const DEFAULT_SEGMENTATION_SECTION: SegmentationSectionConfig = {
     segmentTable: {
       hidden: false,
       title: 'Segment inventory',
-      subtitle: 'Full Klaviyo segment list — open if you need every segment, not just recent campaign audiences.',
+      subtitle: 'Full Klaviyo segment list. Open it if you need every segment, not just recent campaign audiences.',
     },
   },
 };
@@ -179,7 +179,7 @@ export const DEFAULT_SIGNUP_FORMS_SECTION: SignupFormsSectionConfig = {
     formTable: {
       hidden: false,
       title: 'Signup form inventory',
-      subtitle: 'Reference list from Klaviyo — open if you need the full breakdown.',
+      subtitle: 'Reference list from Klaviyo. Open it if you need the full breakdown.',
     },
   },
 };
@@ -207,7 +207,7 @@ export const DEFAULT_CAMPAIGNS_SECTION: CampaignsSectionConfig = {
     campaignTable: {
       hidden: false,
       title: 'Campaign inventory',
-      subtitle: 'Reference list from Klaviyo — open if you need the full breakdown.',
+      subtitle: 'Reference list from Klaviyo. Open it if you need the full breakdown.',
     },
   },
 };
@@ -289,7 +289,7 @@ export const DEFAULT_REVENUE_SUMMARY_SECTION: RevenueSummarySectionConfig = {
     timeline: {
       hidden: true,
       title: 'Implementation Timeline',
-      subtitle: 'Suggested rollout order — work through each phase before moving to the next.',
+      subtitle: 'Suggested rollout order. Work through each phase before moving to the next.',
     },
     investmentSummary: {
       hidden: false,

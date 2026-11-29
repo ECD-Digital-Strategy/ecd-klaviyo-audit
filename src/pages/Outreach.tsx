@@ -53,7 +53,7 @@ const GROUPS: Array<{ key: string; title: string; note: string; match: (p: Outre
   { key: 'auditing', title: 'Auditing', note: 'The audit runs on the server and takes a few minutes. Draft the email once it is done.', match: (p) => p.status === 'auditing' || p.status === 'failed' },
   { key: 'new', title: 'To start', note: 'Passed the checks. Run the audit, or for an event guest on the discovery email, write it straight away. Best lead score first.', match: (p) => p.status === 'new' },
   { key: 'replied', title: 'Replied', note: 'They answered, so follow-ups stopped. You get an email for each one worth answering.', match: (p) => p.status === 'replied' },
-  { key: 'sent', title: 'Sent', note: 'One short follow-up goes out 3 days later, unless they reply.', match: (p) => ['sent', 'bounced'].includes(p.status) },
+  { key: 'sent', title: 'Sent', note: 'Follow-ups go out after this unless they reply. Set how many and when on the Settings tab.', match: (p) => ['sent', 'bounced'].includes(p.status) },
   { key: 'unsubscribed', title: 'Said no', note: 'On the do-not-contact list for good: never screened, audited or emailed again.', match: (p) => p.status === 'unsubscribed' },
   { key: 'skipped', title: 'Skipped', note: 'Never audited or emailed.', match: (p) => p.status === 'skipped' },
 ];
@@ -229,7 +229,7 @@ export default function Outreach() {
         )}
         {hiddenClients > 0 && (
           <p className="text-xs text-gray-400">
-            {hiddenClients} {hiddenClients === 1 ? 'brand is' : 'brands are'} hidden because {hiddenClients === 1 ? 'it is' : 'they are'} ECD clients. They are never audited or emailed.
+            {hiddenClients} {hiddenClients === 1 ? 'brand is' : 'brands are'} hidden because {hiddenClients === 1 ? 'it is an ECD client' : 'they are ECD clients'}. They are never audited or emailed.
           </p>
         )}
         </>)}

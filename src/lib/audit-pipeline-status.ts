@@ -164,7 +164,7 @@ export async function fetchAuditPipelineStatus(auditId: string): Promise<AuditPi
       aiJobError: aiJob?.error_message ?? 'Regeneration failed',
       phase: 'ai_analysis',
       progress: 60,
-      label: 'Add-on regeneration failed — retry',
+      label: 'Add-on regeneration failed. Retry',
       stageRuns,
       profileScanTotal: profileJob?.total_profiles ?? null,
       profileStalled: false,
@@ -237,7 +237,7 @@ export async function fetchAuditPipelineStatus(auditId: string): Promise<AuditPi
   } else if (configRun.status === 'error' || configRun.status === 'timeout') {
     phase = 'klaviyo_config';
     progress = 18;
-    label = 'Klaviyo config fetch had issues — retrying pipeline…';
+    label = 'Klaviyo config fetch had issues. Retrying…';
   } else if (!reportingDone) {
     phase = 'klaviyo_reporting';
     progress = 30;
@@ -257,8 +257,8 @@ export async function fetchAuditPipelineStatus(auditId: string): Promise<AuditPi
       label = 'Running AI analysis on server…';
     } else if (klaviyoComplete) {
       label = aiJobFailed
-        ? 'AI analysis failed — retrying…'
-        : 'Klaviyo data ready — starting AI analysis on server…';
+        ? 'AI analysis failed. Retrying…'
+        : 'Klaviyo data ready. Starting AI analysis…';
     } else {
       label = 'Running AI analysis and saving sections…';
     }

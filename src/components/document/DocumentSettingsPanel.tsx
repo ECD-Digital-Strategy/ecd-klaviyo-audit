@@ -101,7 +101,7 @@ export default function DocumentSettingsPanel() {
           <div>
             <h3 className="text-sm font-semibold text-gray-900">Email & defaults</h3>
             <p className="text-xs text-gray-500">
-              Sent through the mail server configured on the backend. Until that&apos;s set up, sending falls back to copy-link.
+              Emails go out from our mail service. If it is not set up yet, you can still copy the signing link and send it yourself.
             </p>
           </div>
         </div>

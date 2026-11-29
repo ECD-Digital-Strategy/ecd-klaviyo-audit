@@ -327,7 +327,7 @@ export default function EmailLibraryPanel() {
               </div>
               <div className="px-4 py-3">
                 <p className="text-sm font-semibold text-gray-900">{entry.name}</p>
-                <p className="text-xs text-gray-500 mt-0.5">{entry.industry} · {entry.content_type === 'html' ? 'HTML' : 'Image'} · {entry.default_annotations?.length || 0} annotations</p>
+                <p className="text-xs text-gray-500 mt-0.5">{entry.industry} · {entry.content_type === 'html' ? 'HTML' : 'Image'} · {entry.default_annotations?.length || 0} {(entry.default_annotations?.length || 0) === 1 ? "annotation" : "annotations"}</p>
                 <div className="mt-2 flex gap-2">
                   <button onClick={() => openEditForm(entry)} className="text-xs text-brand-primary font-medium hover:underline inline-flex items-center gap-1"><Pencil className="w-3 h-3" /> Edit</button>
                   <button onClick={() => handleDelete(entry.id)} className="text-xs text-red-500 font-medium hover:underline inline-flex items-center gap-1"><Trash2 className="w-3 h-3" /> Delete</button>

@@ -296,7 +296,7 @@ function AddOnDetailPanel({
           value={item.content ?? ''}
           onChange={value => onChange({ ...item, content: value })}
           rows={5}
-          placeholder="Paragraphs or bullet lists — use the list button in the toolbar."
+          placeholder="Paragraphs or bullet lists. Use the list button in the toolbar."
         />
       </div>
 

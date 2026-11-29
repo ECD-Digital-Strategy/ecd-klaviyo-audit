@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
+import { FileX2 } from 'lucide-react';
 import AppPreloader from '../components/ui/AppPreloader';
+import PublicLinkNotice from '../components/ui/PublicLinkNotice';
 import { SkeletonAuditWorkspace } from '../components/ui/Skeleton';
 import { ReportEditProvider } from '../components/report/edit/ReportEditContext';
 import { useAuditReportData } from '../hooks/useAuditReportData';
@@ -57,12 +59,11 @@ export default function PublicReport() {
 
   if (!data) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Report Not Found</h1>
-          <p className="text-gray-500">This report link is invalid or has expired.</p>
-        </div>
-      </div>
+      <PublicLinkNotice
+        icon={FileX2}
+        title="Report not available"
+        description="This report link is not valid, or the report has been taken offline."
+      />
     );
   }
 

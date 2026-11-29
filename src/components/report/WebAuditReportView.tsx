@@ -173,6 +173,12 @@ export default function WebAuditReportView({
 }) {
   const { audit, client, sections, pageSnapshots, shopifySnapshots } = data;
   const { editMode, toggleAuditSectionHidden } = useReportEdit();
+
+  // Name the browser tab after the client, as the Klaviyo report does.
+  useEffect(() => {
+    if (client?.company_name) document.title = `${client.company_name} | Website Audit`;
+    return () => { document.title = 'ECD Audit Dashboard'; };
+  }, [client?.company_name]);
   const byKey = new Map(sections.map((s) => [s.section_key, s]));
 
   // Customer Agent and Helpdesk share one demo app, so selecting both gets a

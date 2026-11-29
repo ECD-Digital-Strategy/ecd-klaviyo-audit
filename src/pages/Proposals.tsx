@@ -22,7 +22,7 @@ const TABS = [
   { id: 'overview', label: 'Overview', icon: FileSignature },
   { id: 'templates', label: 'Templates', icon: LayoutTemplate },
   { id: 'contracts', label: 'Contract Docs', icon: FileCheck2 },
-  { id: 'settings', label: 'Settings', icon: Settings2 },
+  { id: 'settings', label: 'Proposal settings', icon: Settings2 },
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
@@ -277,8 +277,11 @@ export default function Proposals() {
         }
       />
 
-      <div className="p-8 animate-fade-in">
+      <div className="p-4 md:p-8 animate-fade-in">
         <div className="flex items-center gap-2 mb-6 border-b border-gray-100 pb-3">
+          {/* The tabs scroll sideways on a phone; the year picker stays outside
+              the scrolling strip so its menu is never clipped. */}
+          <div className="flex min-w-0 items-center gap-2 overflow-x-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap">
           {TABS.map(t => (
             <button
               key={t.id}
@@ -293,6 +296,7 @@ export default function Proposals() {
               {t.label}
             </button>
           ))}
+          </div>
           {/* The window the figures below answer for. Only on Overview, since
               Templates, Contract Docs and Settings have nothing to filter. */}
           {tab === 'overview' && (

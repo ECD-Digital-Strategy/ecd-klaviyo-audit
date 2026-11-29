@@ -44,7 +44,7 @@ import XeroItemPicker, { useXeroItems } from '../components/proposal/XeroItemPic
 const TABS = [
   { id: 'users', label: 'Users', icon: Users },
   { id: 'revenue_opportunities', label: 'Line Item Catalog', icon: TrendingUp },
-  { id: 'settings', label: 'API Connection', icon: Key },
+  { id: 'settings', label: 'Integrations', icon: Key },
 ];
 
 /** Radix Select reserves the empty string, so "unset" needs its own token. */
@@ -84,8 +84,8 @@ export default function AdminArea() {
     <div>
       <TopBar title="Settings" subtitle={isAdmin ? 'Manage users and platform settings' : 'Platform settings'} />
 
-      <div className="p-8 animate-fade-in">
-        <div className="flex gap-2 mb-6 border-b border-gray-100 pb-3">
+      <div className="p-4 md:p-8 animate-fade-in">
+        <div className="flex gap-2 mb-6 border-b border-gray-100 pb-3 overflow-x-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap">
           {visibleTabs.map(t => (
             <button
               key={t.id}
@@ -415,7 +415,7 @@ function UsersTab() {
                 description={
                   user.role === 'admin'
                     ? 'Admins always have access to every area, so these cannot be unchecked.'
-                    : 'The areas this member can use. Clients, the Dashboard, the Line Item Catalog and API Connection are always available to everyone.'
+                    : 'The areas this member can use. Clients, the Dashboard, the Line Item Catalog and Integrations are always available to everyone.'
                 }
               >
               <div className="hidden md:flex items-center gap-1.5">
@@ -585,7 +585,7 @@ function XeroServicePicker({
   if (services.length === 0) {
     return (
       <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-3 py-2 text-[11px] text-gray-500">
-        No revenue accounts yet. Add them under <span className="font-medium">API Connection &gt; Xero</span> first.
+        No revenue accounts yet. Add them under <span className="font-medium">Integrations &gt; Xero</span> first.
       </p>
     );
   }
@@ -908,7 +908,7 @@ function RevenueOpportunitiesTab() {
             className="inline-flex items-center gap-1.5 px-4 py-2 gradient-bg text-white text-sm font-medium rounded-lg hover:opacity-90 transition-opacity"
           >
             <Plus className="w-4 h-4" />
-            New template
+            New line item
           </button>
         </div>
       </div>
@@ -948,7 +948,7 @@ function RevenueOpportunitiesTab() {
               value={newEntry.content}
               onChange={(value) => setNewEntry(prev => ({ ...prev, content: value }))}
               rows={4}
-              placeholder="Paragraphs or bullet lists — use the list button in the toolbar."
+              placeholder="Paragraphs or bullet lists. Use the list button in the toolbar."
             />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1065,7 +1065,7 @@ function RevenueOpportunitiesTab() {
           <div className="bg-white rounded-xl p-6 card-shadow text-sm text-gray-500">Loading templates...</div>
         ) : entries.length === 0 ? (
           <div className="bg-white rounded-xl p-8 card-shadow text-center text-sm text-gray-500">
-            No templates yet. Use <span className="font-medium text-gray-700">New template</span> above to create one.
+            No line items yet. Use <span className="font-medium text-gray-700">New line item</span> above to create one.
           </div>
         ) : (
           sortedEntries.map((entry, index) => {
@@ -1203,7 +1203,7 @@ function RevenueOpportunitiesTab() {
                           )));
                         }}
                         rows={4}
-                        placeholder="Paragraphs or bullet lists — use the list button in the toolbar."
+                        placeholder="Paragraphs or bullet lists. Use the list button in the toolbar."
                       />
                     </div>
                     <div>

@@ -460,6 +460,7 @@ export default function ProposalList({ proposals, onDeleted, onUpdated, emptyAct
                           }}
                           className="p-1.5 rounded hover:bg-gray-100 transition-colors"
                           title="More actions"
+                          aria-label={`More actions for ${proposal.title || 'this proposal'}`}
                         >
                           <MoreVertical className="w-4 h-4 text-gray-400" />
                         </button>

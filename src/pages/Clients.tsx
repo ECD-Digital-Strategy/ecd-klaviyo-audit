@@ -168,7 +168,7 @@ export default function Clients() {
     <div>
       <TopBar
         title="Clients"
-        subtitle={`${clients.length} total clients`}
+        subtitle={filtered.length === clients.length ? `${clients.length} total clients` : `${filtered.length} of ${clients.length} clients`}
         actions={
           <button
             onClick={() => navigate('/clients/new', { state: { backgroundLocation: location } })}
@@ -180,7 +180,7 @@ export default function Clients() {
         }
       />
 
-      <div className="p-8 animate-fade-in">
+      <div className="p-4 md:p-8 animate-fade-in">
         <Modal
           open={deleteConfirmOpen}
           title="Delete client?"
@@ -277,6 +277,21 @@ export default function Clients() {
 
         {loading ? (
           <SkeletonClientCards />
+        ) : filtered.length === 0 && clients.length > 0 ? (
+          // A search with no hits is not a first run: say so and offer the way back.
+          <EmptyState
+            icon={Users}
+            title={`No clients match “${search.trim()}”`}
+            description="Check the spelling, or search by company name, contact name or website."
+            action={
+              <button
+                onClick={() => setSearch('')}
+                className="rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Clear search
+              </button>
+            }
+          />
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={Users}

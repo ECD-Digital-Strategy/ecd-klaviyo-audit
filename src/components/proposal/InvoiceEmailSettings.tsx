@@ -174,7 +174,7 @@ description="When a client signs, the email with their implementation invoice (P
             ) : !status.configured ? (
               <div className="flex items-center gap-2 rounded-lg border border-dashed border-gray-200 px-4 py-3 text-sm text-gray-500">
                 <KeyRound className="h-4 w-4 text-gray-400" />
-                Google sign-in isn&apos;t set up yet{status.is_admin ? '. Add it under Settings, API Connection.' : '. An admin needs to add it first.'}
+                Google sign-in isn&apos;t set up yet{status.is_admin ? '. Add it under Settings, Integrations.' : '. An admin needs to add it first.'}
               </div>
             ) : status.connections.length === 0 ? (
               <div className="rounded-lg border border-dashed border-gray-200 px-4 py-6 text-center">
@@ -486,6 +486,12 @@ function ConnectionRow({
           {needsReconnect ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
               <AlertTriangle className="h-3 w-3" /> Needs reconnecting
+            </span>
+          ) : !canWriteDrafts(c) || !canReadCalendars(c) ? (
+            // Signed in, but missing a permission added later: a green
+            // "Connected" here hid that drafts or calendar checks would fail.
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+              <AlertTriangle className="h-3 w-3" /> Reconnect to finish setup
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">

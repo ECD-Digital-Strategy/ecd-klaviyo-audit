@@ -326,7 +326,7 @@ export default function ReportAccountSnapshot({
           )}
           sub={
             accountSnapshot?.profile_scan_status === 'skipped'
-              ? 'fast audit — full profile scan not run'
+              ? 'fast audit, full profile scan not run'
               : accountSnapshot?.profile_scan_status === 'pending' && accountSnapshot?.total_profiles_count == null && accountSnapshot?.email_subscribed_profiles_count == null
                 ? 'full profile scan in progress'
                 : (accountSnapshot?.total_profiles_count ?? accountSnapshot?.email_subscribed_profiles_count) == null
@@ -343,7 +343,7 @@ export default function ReportAccountSnapshot({
           )}
           sub={
             accountSnapshot?.profile_scan_status === 'skipped'
-              ? 'fast audit — full profile scan not run'
+              ? 'fast audit, full profile scan not run'
               : accountSnapshot?.profile_scan_status === 'pending' && accountSnapshot?.sms_subscribed_profiles_count == null
                 ? 'full profile scan in progress'
                 : accountSnapshot?.sms_subscribed_profiles_count == null
@@ -360,7 +360,7 @@ export default function ReportAccountSnapshot({
           )}
           sub={
             accountSnapshot?.profile_scan_status === 'skipped'
-              ? 'fast audit — full profile scan not run'
+              ? 'fast audit, full profile scan not run'
               : accountSnapshot?.profile_scan_status === 'pending' && accountSnapshot?.email_subscribed_profiles_count == null
                 ? 'full profile scan in progress'
                 : accountSnapshot?.email_subscribed_profiles_count == null
@@ -377,7 +377,7 @@ export default function ReportAccountSnapshot({
           )}
           sub={
             accountSnapshot?.profile_scan_status === 'skipped'
-              ? 'fast audit — full profile scan not run'
+              ? 'fast audit, full profile scan not run'
               : accountSnapshot?.profile_scan_status === 'pending' && accountSnapshot?.suppressed_profiles_count == null
                 ? 'full profile scan in progress'
                 : accountSnapshot?.suppressed_profiles_count == null

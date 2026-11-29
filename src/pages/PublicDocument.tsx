@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Check, Download, Loader2 } from 'lucide-react';
+import { Check, Download, FileX2, Loader2 } from 'lucide-react';
+import PublicLinkNotice from '../components/ui/PublicLinkNotice';
 import PdfPages from '../components/document/PdfPages';
 import PdfSigner from '../components/document/PdfSigner';
 import { RichAuditContent } from '../components/ui/RichAuditText';
@@ -110,7 +111,13 @@ export default function PublicDocument() {
     );
   }
   if (notFound || !payload) {
-    return <Shell><div className="rounded-2xl border border-gray-100 bg-white p-8 text-center text-sm text-gray-500">This document link is invalid or is no longer available.</div></Shell>;
+    return (
+      <PublicLinkNotice
+        icon={FileX2}
+        title="Document not available"
+        description="This link is not valid, or the document is no longer available."
+      />
+    );
   }
 
   const { document, signature, sender_signature, signed, expired } = payload;

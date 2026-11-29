@@ -173,7 +173,7 @@ function computeCategories(
     assessment: !hasRateData
       ? NOT_ENOUGH_DATA
       : weightedOpen >= openHigh
-      ? `${formatPctDecimal(weightedOpen)} avg · ${formatHealthyBenchmarkRange(openLow, openHigh)} — likely inflated by Apple MPP`
+      ? `${formatPctDecimal(weightedOpen)} avg · ${formatHealthyBenchmarkRange(openLow, openHigh)}, likely inflated by Apple MPP`
       : `${formatPctDecimal(weightedOpen)} avg · ${formatHealthyBenchmarkRange(openLow, openHigh)} · ${formatStatusBadgeLabel(openStatus, 'higher')}`,
   });
 

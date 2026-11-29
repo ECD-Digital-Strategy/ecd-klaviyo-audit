@@ -126,7 +126,7 @@ export default function Audits() {
     <div>
       <TopBar
         title="Audits"
-        subtitle={`${audits.length} total audits`}
+        subtitle={filtered.length === audits.length ? `${audits.length} total audits` : `${filtered.length} of ${audits.length} audits`}
         actions={
           tab === 'overview' ? (
             <button
@@ -140,9 +140,9 @@ export default function Audits() {
         }
       />
 
-      <div className="p-8 animate-fade-in">
+      <div className="p-4 md:p-8 animate-fade-in">
         {availableTabs.length > 1 && (
-          <div className="flex gap-2 mb-6 border-b border-gray-100 pb-3">
+          <div className="flex gap-2 mb-6 border-b border-gray-100 pb-3 overflow-x-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap">
             {availableTabs.map(t => (
               <button
                 key={t.id}
@@ -274,6 +274,21 @@ export default function Audits() {
 
         {loading ? (
           <SkeletonTable rows={5} cols={6} />
+        ) : filtered.length === 0 && audits.length > 0 ? (
+          // Filters or a search with no hits: not a first run.
+          <EmptyState
+            icon={ClipboardCheck}
+            title="No audits match these filters"
+            description="Try a different search, or clear the filters to see every audit."
+            action={
+              <button
+                onClick={() => { setSearch(''); setStatusFilter('__all__'); setTypeFilter('__all__'); }}
+                className="rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Clear filters
+              </button>
+            }
+          />
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={ClipboardCheck}
@@ -290,8 +305,8 @@ export default function Audits() {
             }
           />
         ) : (
-          <div className="bg-white rounded-xl card-shadow overflow-hidden">
-            <table className="w-full">
+          <div className="bg-white rounded-xl card-shadow overflow-x-auto">
+            <table className="w-full min-w-[760px]">
               <thead>
                 <tr className="bg-gray-50">
                   <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide px-6 py-3">Audit</th>

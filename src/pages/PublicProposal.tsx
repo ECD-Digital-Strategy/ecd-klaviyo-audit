@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useParams } from 'react-router-dom';
 import { CheckCircle2, Clock, CloudOff, Download, FileX2, PenLine } from 'lucide-react';
 import AppPreloader from '../components/ui/AppPreloader';
+import PublicLinkNotice from '../components/ui/PublicLinkNotice';
 import ProposalDocument from '../components/proposal/ProposalDocument';
 import SignaturePad, { type SignaturePadHandle } from '../components/proposal/SignaturePad';
 import BrandedCheckbox from '../components/ui/BrandedCheckbox';
@@ -28,16 +29,7 @@ function FullScreenNotice({
   description: string;
   action?: ReactNode;
 }) {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f9f9f9] p-6">
-      <div className="w-full max-w-md rounded-2xl border border-gray-100 bg-white p-8 text-center shadow-sm">
-        <Icon className="mx-auto mb-4 h-10 w-10 text-gray-300" />
-        <h1 className="mb-2 text-lg font-bold text-gray-900">{title}</h1>
-        <p className="text-sm leading-relaxed text-gray-500">{description}</p>
-        {action}
-      </div>
-    </div>
-  );
+  return <PublicLinkNotice icon={Icon} title={title} description={description} action={action} />;
 }
 
 /** Widen the public payload into the shapes the shared document tree renders. */

@@ -160,8 +160,8 @@ export default function AuditGenerationStatus({ auditId, onComplete, compact = f
         </h2>
         <p className="mt-2 text-sm text-gray-600 max-w-lg mx-auto">
           {isAi
-            ? 'Klaviyo data is ready but the AI step stopped before saving results. A server watchdog will retry automatically every few minutes — or click resume now.'
-            : `Klaviyo config and reporting finished, but the full audience scan stopped before completing${status.profileScanTotal ? ` (${status.profileScanTotal.toLocaleString()} profiles scanned so far)` : ''}. A server watchdog will retry automatically every few minutes — or click resume now.`}
+            ? 'Klaviyo data is ready but the AI step stopped before saving results. A server watchdog will retry automatically every few minutes, or you can resume now.'
+            : `Klaviyo config and reporting finished, but the full audience scan stopped before completing${status.profileScanTotal ? ` (${status.profileScanTotal.toLocaleString()} profiles scanned so far)` : ''}. A server watchdog will retry automatically every few minutes, or you can resume now.`}
         </p>
         {resumeError && (
           <p className="mt-3 text-sm text-red-600 max-w-lg mx-auto">{resumeError}</p>
@@ -214,8 +214,8 @@ export default function AuditGenerationStatus({ auditId, onComplete, compact = f
       </p>
       <p className="text-xs text-gray-400 mb-6 max-w-md mx-auto">
         {klaviyoStillRunning
-          ? 'You can safely close this tab — a server watchdog keeps the profile scan moving automatically. Reopen anytime to check progress.'
-          : 'Klaviyo data is ready. AI analysis runs on the server — a watchdog retries if it stalls. You can safely close this tab and reopen anytime.'}
+          ? 'You can safely close this tab. A server watchdog keeps the profile scan moving automatically. Reopen anytime to check progress.'
+          : 'Klaviyo data is ready. AI analysis runs on the server, and a watchdog retries if it stalls. You can safely close this tab and reopen anytime.'}
       </p>
       {resumeError && (
         <p className="text-sm text-red-600 mb-4 max-w-md mx-auto">{resumeError}</p>

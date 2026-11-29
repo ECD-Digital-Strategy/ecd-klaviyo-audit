@@ -44,7 +44,7 @@ export default function DemoPopupModal({ demo, onClose }: DemoPopupModalProps) {
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-gray-900 truncate">
-              {demo.title ? `Live demo — ${demo.title}` : 'Live demo'}
+              {demo.title ? `Live demo: ${demo.title}` : 'Live demo'}
             </p>
             <p className="text-xs text-gray-500 truncate">{demo.url}</p>
           </div>

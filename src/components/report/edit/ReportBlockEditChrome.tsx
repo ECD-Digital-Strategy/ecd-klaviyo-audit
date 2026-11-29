@@ -34,6 +34,7 @@ export default function ReportBlockEditChrome({
           type="button"
           onClick={() => onToggleHidden(false)}
           title={`Show ${label}`}
+          aria-label={`Show ${label} on the client report`}
           className="flex h-8 w-8 items-center justify-center rounded-md border border-gray-200 bg-white text-gray-600 hover:text-brand-primary"
         >
           <EyeOff className="h-3.5 w-3.5" />
@@ -48,6 +49,7 @@ export default function ReportBlockEditChrome({
         type="button"
         onClick={() => onToggleHidden(true)}
         title={`Hide ${label}`}
+        aria-label={`Hide ${label} from the client report`}
         className={cn(
           'absolute right-3 top-3 z-20 flex h-8 w-8 items-center justify-center rounded-md border border-gray-200 bg-white/95 text-gray-500 shadow-sm backdrop-blur-sm hover:border-amber-300 hover:text-amber-700',
           hideButtonClassName,

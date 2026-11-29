@@ -650,14 +650,14 @@ export default function AuditReportView({ data, topBanner, onManageEmailDesign, 
         <div className="border-b border-brand-primary/20 bg-brand-primary/5 px-6 py-2.5 text-center">
           <span className="text-sm font-medium text-gray-700">
             <span className="font-semibold text-brand-primary">Edit mode</span>
-            {' — '}
+            {'. '}
             Click text, titles, and values in the report below to update them. Changes save automatically.
           </span>
         </div>
       )}
       {isPreview && !topBanner && (
         <div className="bg-amber-50 border-b border-amber-200 px-6 py-2.5 text-center">
-          <span className="text-sm font-medium text-amber-800">Preview Mode — This report is not published yet and is only visible to team members.</span>
+          <span className="text-sm font-medium text-amber-800">Preview mode. This report is not published yet and only the team can see it.</span>
         </div>
       )}
 
@@ -719,8 +719,11 @@ export default function AuditReportView({ data, topBanner, onManageEmailDesign, 
                   label="Identified opportunity"
                   hidden={executiveSummaryCfg.blocks.identifiedOpportunity?.hidden === true}
                   onToggleHidden={h => toggleExecutiveBlockHidden('identifiedOpportunity', h)}
-                  className="absolute bottom-6 right-6 z-10 text-right sm:bottom-10 sm:right-12 lg:bottom-12 lg:right-14"
-                  hideButtonClassName="-right-4 -top-4"
+                  // Below md it sits under the intro text: pinned to the corner it
+                  // overlapped the paragraph on phones.
+                  className="relative mt-6 text-left md:absolute md:mt-0 md:bottom-10 md:right-12 md:text-right lg:bottom-12 lg:right-14 z-10"
+                  // Above the figure, so it no longer covers the label.
+                  hideButtonClassName="-top-10 right-0"
                 >
                   <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/50">
                     {executiveSummaryCfg.blocks.identifiedOpportunity?.title ?? 'Identified opportunity'}
@@ -1631,7 +1634,7 @@ export default function AuditReportView({ data, topBanner, onManageEmailDesign, 
               }
               subtitle={
                 <EditablePlainText
-                  value={revenueSummaryCfg.blocks.timeline?.subtitle ?? 'Suggested rollout order — work through each phase before moving to the next.'}
+                  value={revenueSummaryCfg.blocks.timeline?.subtitle ?? 'Suggested rollout order. Work through each phase before moving to the next.'}
                   onSave={v => updateBlockTitle('revenue_summary', 'timeline', 'subtitle', v)}
                   className="text-sm text-gray-500"
                   as="span"
@@ -2038,7 +2041,7 @@ function SectionRubricDetails({ section }: { section: AuditSection }) {
             <div className="flex min-h-[88px] flex-col items-start gap-2 px-5 py-4">
               <span className="text-sm font-medium text-gray-700 leading-snug">Full-list sends</span>
               <SnapshotStatusValue tone={blastRisk ? 'warn' : 'good'}>
-                {blastRisk ? 'Yes — risk' : 'No'}
+                {blastRisk ? 'Yes, at risk' : 'No'}
               </SnapshotStatusValue>
             </div>
             <div className="flex min-h-[88px] flex-col items-start gap-2 px-5 py-4">

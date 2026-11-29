@@ -64,7 +64,7 @@ export default function NewDocument() {
           autoFocus
           value={title}
           onChange={e => setTitle(e.target.value)}
-          placeholder="e.g. Contractor NDA — Jane Doe"
+          placeholder="e.g. Contractor NDA for Jane Doe"
           className="mt-1.5 w-full rounded-lg border border-gray-200 px-3.5 py-2.5 text-sm focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary/20"
         />
 
