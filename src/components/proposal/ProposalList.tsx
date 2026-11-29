@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { rowNavProps } from '../../lib/row-nav';
+import { useListParams, sortRows, type SortDir } from '../../lib/list-params';
+import { NUM_CELL, RowLink, SortTh, Th } from '../ui/DataTable';
+import { proposalValue } from '../../lib/proposal-pricing';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -108,8 +111,14 @@ export default function ProposalList({ proposals, onDeleted, onUpdated, emptyAct
   const navigate = useNavigate();
   const toast = useToast();
   const { hasRole } = useAuth();
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('__all__');
+  // In the URL, so Back from a proposal returns to the same filtered, sorted list.
+  const [listParams, setListParams] = useListParams({ q: '', status: '__all__', sort: 'updated', dir: 'desc' });
+  const search = listParams.q;
+  const statusFilter = listParams.status;
+  const setSearch = (q: string) => setListParams({ q });
+  const setStatusFilter = (status: string) => setListParams({ status });
+  const sortDir: SortDir = listParams.dir === 'asc' ? 'asc' : 'desc';
+  const onSort = (sort: string, dir: SortDir) => setListParams({ sort, dir });
   const [deletingProposal, setDeletingProposal] = useState<Proposal | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ proposal: Proposal; buttonTop: number; buttonBottom: number; right: number } | null>(null);
@@ -199,7 +208,7 @@ export default function ProposalList({ proposals, onDeleted, onUpdated, emptyAct
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
-    return proposals.filter(p => {
+    const matched = proposals.filter(p => {
       const displayStatus = deriveProposalStatus(p);
       const matchSearch =
         p.title.toLowerCase().includes(q) ||
@@ -208,7 +217,15 @@ export default function ProposalList({ proposals, onDeleted, onUpdated, emptyAct
       const matchStatus = statusFilter === '__all__' || displayStatus === statusFilter;
       return matchSearch && matchStatus;
     });
-  }, [proposals, search, statusFilter]);
+    return sortRows(matched, listParams.sort, sortDir, {
+      title: p => p.title || null,
+      client: p => p.client?.company_name ?? null,
+      // One-time plus a year of monthly, the same figure the pipeline counts.
+      value: p => proposalValue(p) || null,
+      status: p => deriveProposalStatus(p),
+      updated: p => new Date(p.updated_at).getTime(),
+    });
+  }, [proposals, search, statusFilter, listParams.sort, sortDir]);
 
   return (
     <div>
@@ -383,13 +400,13 @@ export default function ProposalList({ proposals, onDeleted, onUpdated, emptyAct
           <table className="w-full min-w-[880px]">
             <thead>
               <tr className="bg-gray-50">
-                <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide px-5 py-3">Proposal</th>
-                <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide px-5 py-3">Client</th>
-                <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide px-5 py-3">Value</th>
-                <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide px-5 py-3">Status</th>
-                <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide px-5 py-3">Expires</th>
-                <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide px-5 py-3">Updated</th>
-                <th className="px-5 py-3"></th>
+                <SortTh className="px-5" label="Proposal" sortKey="title" sort={listParams.sort} dir={sortDir} onSort={onSort} />
+                <SortTh className="px-5" label="Client" sortKey="client" sort={listParams.sort} dir={sortDir} onSort={onSort} />
+                <SortTh className="px-5" label="Value" sortKey="value" sort={listParams.sort} dir={sortDir} onSort={onSort} align="right" defaultDir="desc" />
+                <SortTh className="px-5" label="Status" sortKey="status" sort={listParams.sort} dir={sortDir} onSort={onSort} />
+                <Th className="px-5">Expires</Th>
+                <SortTh className="px-5" label="Updated" sortKey="updated" sort={listParams.sort} dir={sortDir} onSort={onSort} defaultDir="desc" />
+                <Th className="px-5"><span className="sr-only">Actions</span></Th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
@@ -403,8 +420,8 @@ export default function ProposalList({ proposals, onDeleted, onUpdated, emptyAct
                   >
                     {/* w-full + max-w-0: this column takes whatever width is left, titles wrap to two lines, so the table never outgrows the card. */}
                     <td className="w-full max-w-0 px-5 py-4">
-                      <p className="line-clamp-2 text-sm font-medium leading-snug text-gray-900" title={proposal.title || undefined}>
-                        {proposal.title || 'Untitled proposal'}
+                      <p className="line-clamp-2 leading-snug" title={proposal.title || undefined}>
+                        <RowLink to={`/proposals/${proposal.id}`}>{proposal.title || 'Untitled proposal'}</RowLink>
                       </p>
                       <p className="text-[11px] text-gray-400 mt-0.5 tabular-nums">
                         ECD-{String(proposal.proposal_number).padStart(4, '0')}
@@ -418,7 +435,7 @@ export default function ProposalList({ proposals, onDeleted, onUpdated, emptyAct
                         </span>
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-5 py-4">
+                    <td className={`px-5 py-4 ${NUM_CELL}`}>
                       {(() => {
                         const value = proposalValueSummary(proposal);
                         return (

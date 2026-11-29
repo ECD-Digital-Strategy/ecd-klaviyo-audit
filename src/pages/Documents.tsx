@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { rowNavProps } from '../lib/row-nav';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { FileText, LayoutTemplate, Plus, Settings2, Trash2 } from 'lucide-react';
+import { FileText, LayoutTemplate, Plus, Search, Settings2, Trash2 } from 'lucide-react';
 import TopBar from '../components/layout/TopBar';
 import Modal from '../components/ui/Modal';
 import { SkeletonTable } from '../components/ui/Skeleton';
@@ -16,6 +16,8 @@ import { linkDocConversationToDocument } from '../lib/document-agent-db';
 import { isPastValidUntil } from '../lib/valid-until';
 import type { Document, DocumentDisplayStatus } from '../lib/types';
 import Tabs from '../components/ui/Tabs';
+import { useListParams, sortRows, type SortDir } from '../lib/list-params';
+import { RowLink, SortTh, Th } from '../components/ui/DataTable';
 
 const TABS = [
   { id: 'overview', label: 'Documents', icon: FileText },
@@ -52,6 +54,28 @@ function DocumentList({
   const navigate = useNavigate();
   const toast = useToast();
   const [deleteTarget, setDeleteTarget] = useState<Document | null>(null);
+  // Search and sort in the URL, like the other lists.
+  const [listParams, setListParams, resetListParams] = useListParams({ q: '', sort: 'updated', dir: 'desc' });
+  const sortDir: SortDir = listParams.dir === 'asc' ? 'asc' : 'desc';
+  const onSort = (sort: string, dir: SortDir) => setListParams({ sort, dir });
+  const q = listParams.q.trim().toLowerCase();
+  const shown = sortRows(
+    q
+      ? documents.filter(d =>
+          (d.title || '').toLowerCase().includes(q) ||
+          (d.recipient_name || '').toLowerCase().includes(q) ||
+          (d.recipient_email || '').toLowerCase().includes(q) ||
+          `doc-${String(d.document_number).padStart(4, '0')}`.includes(q))
+      : documents,
+    listParams.sort,
+    sortDir,
+    {
+      title: d => d.title || null,
+      recipient: d => d.recipient_name || d.recipient_email || null,
+      status: d => displayStatus(d),
+      updated: d => new Date(d.updated_at).getTime(),
+    },
+  );
 
   const remove = async () => {
     if (!deleteTarget) return;
@@ -77,19 +101,43 @@ function DocumentList({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl bg-white card-shadow">
-      <table className="w-full text-sm">
+    <>
+    <div className="relative mb-4 max-w-md">
+      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden />
+      <input
+        type="search"
+        value={listParams.q}
+        onChange={e => setListParams({ q: e.target.value })}
+        placeholder="Search by title, recipient or DOC number..."
+        aria-label="Search documents"
+        className="w-full rounded-lg border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-sm focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary/20"
+      />
+    </div>
+    {shown.length === 0 ? (
+      <div className="rounded-xl border border-dashed border-gray-200 bg-white p-12 text-center">
+        <p className="text-sm font-medium text-gray-900">No documents match “{listParams.q.trim()}”</p>
+        <button
+          type="button"
+          onClick={resetListParams}
+          className="mt-4 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+        >
+          Clear search
+        </button>
+      </div>
+    ) : (
+    <div className="overflow-x-auto rounded-xl bg-white card-shadow">
+      <table className="w-full min-w-[640px] text-sm">
         <thead>
-          <tr className="border-b border-gray-100 text-left text-xs font-medium uppercase tracking-wide text-gray-400">
-            <th className="px-5 py-3">Document</th>
-            <th className="px-5 py-3">Recipient</th>
-            <th className="px-5 py-3">Status</th>
-            <th className="px-5 py-3">Updated</th>
-            <th className="px-5 py-3" />
+          <tr className="border-b border-gray-100">
+            <SortTh className="px-5" label="Document" sortKey="title" sort={listParams.sort} dir={sortDir} onSort={onSort} />
+            <SortTh className="px-5" label="Recipient" sortKey="recipient" sort={listParams.sort} dir={sortDir} onSort={onSort} />
+            <SortTh className="px-5" label="Status" sortKey="status" sort={listParams.sort} dir={sortDir} onSort={onSort} />
+            <SortTh className="px-5" label="Updated" sortKey="updated" sort={listParams.sort} dir={sortDir} onSort={onSort} defaultDir="desc" />
+            <Th className="px-5"><span className="sr-only">Actions</span></Th>
           </tr>
         </thead>
         <tbody>
-          {documents.map(doc => {
+          {shown.map(doc => {
             const status = displayStatus(doc);
             return (
               <tr
@@ -98,7 +146,7 @@ function DocumentList({
                 className="cursor-pointer border-b border-gray-50 last:border-0 hover:bg-gray-50/60"
               >
                 <td className="px-5 py-3.5">
-                  <div className="font-medium text-gray-900">{doc.title || 'Untitled document'}</div>
+                  <div><RowLink to={`/documents/${doc.id}`}>{doc.title || 'Untitled document'}</RowLink></div>
                   <div className="text-xs text-gray-400">DOC-{String(doc.document_number).padStart(4, '0')}</div>
                 </td>
                 <td className="px-5 py-3.5 text-gray-600">
@@ -128,6 +176,8 @@ function DocumentList({
           })}
         </tbody>
       </table>
+    </div>
+    )}
 
       <Modal open={!!deleteTarget} title="Delete document?" onClose={() => setDeleteTarget(null)} className="max-w-md">
         <div className="p-5">
@@ -138,7 +188,7 @@ function DocumentList({
           </div>
         </div>
       </Modal>
-    </div>
+    </>
   );
 }
 

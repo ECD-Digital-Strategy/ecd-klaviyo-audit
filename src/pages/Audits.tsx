@@ -36,6 +36,8 @@ import CoreFlowStandardsPanel from '../components/admin/CoreFlowStandardsPanel';
 import EmailLibraryPanel from '../components/admin/EmailLibraryPanel';
 import { useToast } from '../components/ui/Toast';
 import Tabs from '../components/ui/Tabs';
+import { useListParams, sortRows, type SortDir } from '../lib/list-params';
+import { NUM_CELL, RowLink, SortTh, Th } from '../components/ui/DataTable';
 
 const TABS = [
   { id: 'overview', label: 'Audits', icon: ClipboardCheck, adminOnly: false },
@@ -61,9 +63,22 @@ export default function Audits() {
   const canEditAuditSettings = isAdmin || canAccessArea(user, 'audits');
   const availableTabs = TABS.filter(t => !t.adminOnly || canEditAuditSettings);
   const tab: TabId = availableTabs.some(t => t.id === tabParam) ? (tabParam as TabId) : 'overview';
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('__all__');
-  const [typeFilter, setTypeFilter] = useState('__all__');
+  // Search, filters and sort live in the URL: Back from an audit returns to the
+  // same filtered list, and a filtered list can be bookmarked or shared.
+  const [listParams, setListParams, resetListParams] = useListParams({
+    q: '',
+    status: '__all__',
+    type: '__all__',
+    sort: 'date',
+    dir: 'desc',
+  });
+  const search = listParams.q;
+  const statusFilter = listParams.status;
+  const typeFilter = listParams.type;
+  const setSearch = (q: string) => setListParams({ q });
+  const setStatusFilter = (status: string) => setListParams({ status });
+  const setTypeFilter = (type: string) => setListParams({ type });
+  const onSort = (sort: string, dir: SortDir) => setListParams({ sort, dir });
 
   const [audits, setAudits] = useState<Audit[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -115,15 +130,28 @@ export default function Audits() {
 
   const clientById = useMemo(() => new Map(clients.map(c => [c.id, c])), [clients]);
 
-  const filtered = audits.filter(a => {
-    const client = clientById.get(a.client_id);
-    const matchSearch =
-      a.title.toLowerCase().includes(search.toLowerCase()) ||
-      (client?.company_name || '').toLowerCase().includes(search.toLowerCase());
-    const matchStatus = statusFilter === '__all__' || !statusFilter || a.status === statusFilter;
-    const matchType = typeFilter === '__all__' || (a.audit_type ?? 'klaviyo') === typeFilter;
-    return matchSearch && matchStatus && matchType;
-  });
+  const filtered = sortRows(
+    audits.filter(a => {
+      const client = clientById.get(a.client_id);
+      const matchSearch =
+        a.title.toLowerCase().includes(search.toLowerCase()) ||
+        (client?.company_name || '').toLowerCase().includes(search.toLowerCase());
+      const matchStatus = statusFilter === '__all__' || !statusFilter || a.status === statusFilter;
+      const matchType = typeFilter === '__all__' || (a.audit_type ?? 'klaviyo') === typeFilter;
+      return matchSearch && matchStatus && matchType;
+    }),
+    listParams.sort,
+    listParams.dir === 'asc' ? 'asc' : 'desc',
+    {
+      title: a => a.title,
+      client: a => clientById.get(a.client_id)?.company_name ?? null,
+      // Web audits have no revenue estimate: they sort with the empties.
+      revenue: a => (a.audit_type === 'web' ? null : Number(a.total_revenue_opportunity) || 0),
+      status: a => a.status,
+      date: a => new Date(a.updated_at).getTime(),
+    },
+  );
+  const sortDir: SortDir = listParams.dir === 'asc' ? 'asc' : 'desc';
 
   return (
     <div>
@@ -275,7 +303,7 @@ export default function Audits() {
             description="Try a different search, or clear the filters to see every audit."
             action={
               <button
-                onClick={() => { setSearch(''); setStatusFilter('__all__'); setTypeFilter('__all__'); }}
+                onClick={resetListParams}
                 className="rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
               >
                 Clear filters
@@ -302,12 +330,12 @@ export default function Audits() {
             <table className="w-full min-w-[760px]">
               <thead>
                 <tr className="bg-gray-50">
-                  <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide px-6 py-3">Audit</th>
-                  <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide px-6 py-3">Client</th>
-                  <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide px-6 py-3">Revenue Opp.</th>
-                  <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide px-6 py-3">Status</th>
-                  <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide px-6 py-3">Date</th>
-                  <th className="px-6 py-3"></th>
+                  <SortTh label="Audit" sortKey="title" sort={listParams.sort} dir={sortDir} onSort={onSort} />
+                  <SortTh label="Client" sortKey="client" sort={listParams.sort} dir={sortDir} onSort={onSort} />
+                  <SortTh label="Revenue Opp." sortKey="revenue" sort={listParams.sort} dir={sortDir} onSort={onSort} align="right" defaultDir="desc" />
+                  <SortTh label="Status" sortKey="status" sort={listParams.sort} dir={sortDir} onSort={onSort} />
+                  <SortTh label="Updated" sortKey="date" sort={listParams.sort} dir={sortDir} onSort={onSort} defaultDir="desc" />
+                  <Th><span className="sr-only">Actions</span></Th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
@@ -322,7 +350,11 @@ export default function Audits() {
                     >
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2 min-w-0">
-                          <p className="text-sm font-medium text-gray-900 truncate">{audit.title}</p>
+                          {isLockedWeb ? (
+                            <p className="text-sm font-medium text-gray-900 truncate">{audit.title}</p>
+                          ) : (
+                            <RowLink to={`/audits/${audit.id}`} className="truncate">{audit.title}</RowLink>
+                          )}
                           {isLockedWeb ? (
                             <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
                               Work in progress
@@ -346,7 +378,7 @@ export default function Audits() {
                           <span className="text-sm text-gray-600 truncate">{client?.company_name || 'Unknown'}</span>
                         </div>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className={`px-6 py-4 ${NUM_CELL}`}>
                         {/* A web audit has no revenue estimate; the cell read $0 always. */}
                         {audit.audit_type === 'web' ? (
                           <span className="text-sm text-gray-300">&mdash;</span>
