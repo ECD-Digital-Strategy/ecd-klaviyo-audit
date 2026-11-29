@@ -55,6 +55,7 @@ import XeroInvoiceCard from '../components/proposal/XeroInvoiceCard';
 import WelcomeEmailCard from '../components/proposal/WelcomeEmailCard';
 import InvoiceSenderPicker from '../components/proposal/InvoiceSenderPicker';
 import ProposalExpiryRow from '../components/proposal/ProposalExpiryRow';
+import { MobileMenuButton } from '../components/layout/TopBar';
 
 export default function ProposalDetail() {
   const { id } = useParams<{ id: string }>();
@@ -290,6 +291,7 @@ export default function ProposalDetail() {
     <div className="min-h-screen bg-brand-surface print:bg-white">
       <header className="sticky top-0 z-20 border-b border-gray-100 bg-white/90 backdrop-blur print:hidden">
         <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-4 px-4">
+          <MobileMenuButton />
           <Link
             to="/proposals"
             className="inline-flex items-center gap-1.5 text-sm font-medium leading-none text-gray-500 hover:text-gray-900"
@@ -519,7 +521,29 @@ export default function ProposalDetail() {
         onSaved={() => void reload()}
       />
 
-      <main className="proposal-print-page mx-auto flex max-w-[1280px] flex-col gap-8 px-4 py-8 sm:px-6 lg:flex-row print:block print:max-w-none print:gap-0 print:px-0 print:py-0">
+      {/* Phones: the status and actions sit below the whole proposal, thousands
+          of pixels down. This bar keeps the main action and a way to them in reach. */}
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-gray-200 bg-white px-4 py-2.5 shadow-[0_-4px_24px_rgba(0,0,0,0.08)] lg:hidden print:hidden">
+        <StatusBadge status={displayStatus} />
+        <a
+          href="#proposal-actions"
+          className="ml-auto rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+        >
+          All actions
+        </a>
+        {!isClosed && (
+          <button
+            type="button"
+            onClick={() => setSendOpen(true)}
+            className="inline-flex items-center gap-2 rounded-lg gradient-bg px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+          >
+            <Send className="h-3.5 w-3.5" />
+            {proposal.status === 'draft' ? 'Send' : 'Resend'}
+          </button>
+        )}
+      </div>
+
+      <main className="proposal-print-page mx-auto flex max-w-[1280px] flex-col gap-8 px-4 py-8 pb-24 sm:px-6 lg:flex-row lg:pb-8 print:block print:max-w-none print:gap-0 print:px-0 print:py-0">
         <div className="proposal-print-content min-w-0 flex-1 print:w-full">
           <ProposalEditProvider mode="preview" proposal={proposal} lineItems={lineItems}>
             <ProposalDocument
@@ -534,7 +558,12 @@ export default function ProposalDetail() {
           </ProposalEditProvider>
         </div>
 
-        <aside className="w-full shrink-0 space-y-4 lg:w-80 print:hidden">
+        {/* Desktop: the rail stays in view while you read, so Send is never a
+            scroll away. It scrolls on its own if it is taller than the window. */}
+        <aside
+          id="proposal-actions"
+          className="w-full shrink-0 scroll-mt-20 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:w-80 lg:self-start lg:overflow-y-auto lg:pb-2 print:hidden"
+        >
           <div className="rounded-xl bg-white p-5 card-shadow">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-gray-900">Client</h3>

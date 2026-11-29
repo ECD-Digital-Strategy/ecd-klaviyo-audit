@@ -19,7 +19,7 @@ function useDebouncedValue<T>(value: T, delayMs: number) {
   return debounced;
 }
 
-export default function GlobalSearch() {
+export default function GlobalSearch({ fullWidth = false, autoFocus = false }: { fullWidth?: boolean; autoFocus?: boolean } = {}) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const debounced = useDebouncedValue(q, 200);
@@ -119,12 +119,14 @@ export default function GlobalSearch() {
         onChange={e => setQ(e.target.value)}
         onFocus={() => q.trim() && setOpen(true)}
         onKeyDown={onKeyDown}
+        autoFocus={autoFocus}
+        aria-label="Search clients and audits"
         placeholder="Search clients and audits..."
-        className="pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 placeholder:text-gray-400 focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20 w-48 lg:w-56 xl:w-72 transition-all"
+        className={`pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 placeholder:text-gray-400 focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/20 transition-all ${fullWidth ? 'w-full' : 'w-48 lg:w-56 xl:w-72'}`}
       />
 
       {open && (q.trim() || loading || error) && (
-        <div className="absolute right-0 mt-2 w-[420px] max-w-[calc(100vw-2rem)] bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden z-50">
+        <div className={`absolute right-0 mt-2 ${fullWidth ? 'left-0 w-auto' : 'w-[420px]'} max-w-[calc(100vw-2rem)] bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden z-50`}>
           <div className="px-4 py-2.5 border-b border-gray-50 flex items-center justify-between">
             <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Search results</span>
             {loading && <span className="text-xs text-gray-400">Searching…</span>}

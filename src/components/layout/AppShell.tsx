@@ -6,6 +6,7 @@ import AppPreloader from '../ui/AppPreloader';
 import ErrorBoundary from '../ui/ErrorBoundary';
 import WhatsNewModal from './WhatsNewModal';
 import { AppRail } from './AppRail';
+import { MobileNavContext } from './mobile-nav';
 
 const AUDIT_WORKSPACE_PATH = /^\/audits\/[^/]+$/;
 // The document workspace (a single doc, its editor, or a template editor) wants
@@ -26,16 +27,49 @@ export default function AppShell() {
     () => AUDIT_WORKSPACE_PATH.test(location.pathname) || isDocumentWorkspace(location.pathname),
     [location.pathname],
   );
-  const [collapsed, setCollapsed] = useState(() => wantsCollapse || isPhone());
+  const initial = () => wantsCollapse || isPhone() || readCollapsedPreference();
+  const [collapsed, setCollapsedState] = useState(initial);
+  const [phone, setPhone] = useState(isPhone);
+
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE);
+    const onChange = () => setPhone(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  // Collapsing on a computer is a preference worth keeping across visits;
+  // opening the drawer on a phone is not.
+  const setCollapsed = (next: boolean) => {
+    setCollapsedState(next);
+    if (!isPhone() && !wantsCollapse) writeCollapsedPreference(next);
+  };
 
   // On every page change: the page's own preference, and always closed on a phone.
   useEffect(() => {
-    setCollapsed(wantsCollapse || isPhone());
+    setCollapsedState(wantsCollapse || isPhone() || readCollapsedPreference());
   }, [wantsCollapse, location.pathname]);
 
+  // Phones: Escape closes the open menu drawer.
+  const drawerOpen = phone && !collapsed;
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCollapsedState(true); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawerOpen]);
+
+  const mobileNav = useMemo(() => ({ open: () => setCollapsedState(false) }), []);
+
   return (
+    <MobileNavContext.Provider value={mobileNav}>
     <div className="min-h-screen bg-[#f8f8f8]">
       <WhatsNewModal />
+      {/* Phones: the menu is a drawer over the page, opened from the menu
+          button in the top bar; tapping outside closes it. */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-30 bg-black/30 md:hidden" aria-hidden onClick={() => setCollapsedState(true)} />
+      )}
       {/* The ECD app rail (Zak, 2026-10-27): the same column in every ECD app, left of
           this app's own menu, above it so the More list can open over it. Phones get it
           behind the Apps button in the menu. An aside, so printing hides it. */}
@@ -45,7 +79,8 @@ export default function AppShell() {
       <Sidebar collapsed={collapsed} onCollapsedChange={setCollapsed} />
       <div
         className={`app-shell-offset ${
-          collapsed ? 'ml-[68px] md:ml-[136px]' : 'ml-[68px] md:ml-[308px]'
+          // Phones: the page gets the full width; the menu opens over it.
+          collapsed ? 'ml-0 md:ml-[136px]' : 'ml-0 md:ml-[308px]'
         } flex flex-col min-h-screen transition-[margin] duration-300`}
       >
         <main className="flex flex-1 flex-col min-h-[100dvh]">
@@ -58,5 +93,24 @@ export default function AppShell() {
         </main>
       </div>
     </div>
+    </MobileNavContext.Provider>
   );
+}
+
+const COLLAPSE_KEY = 'ecd.sidebarCollapsed';
+
+function readCollapsedPreference(): boolean {
+  try {
+    return window.localStorage.getItem(COLLAPSE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeCollapsedPreference(collapsed: boolean) {
+  try {
+    window.localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0');
+  } catch {
+    // Storage blocked: the menu simply opens expanded next time.
+  }
 }

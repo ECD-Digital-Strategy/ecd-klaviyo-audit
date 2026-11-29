@@ -11,6 +11,7 @@ import {
   ChevronRight,
   LayoutGrid,
   Send,
+  X,
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { AppRail } from './AppRail';
@@ -99,8 +100,9 @@ export default function Sidebar({ collapsed: collapsedProp, onCollapsedChange }:
 
   return (
     <aside
-      className={`fixed left-0 md:left-[68px] top-0 h-screen bg-white border-r border-gray-100 flex flex-col z-30 transition-all duration-300 ${
-        collapsed ? 'w-[68px]' : 'w-[240px]'
+      className={`fixed left-0 md:left-[68px] top-0 h-screen bg-white border-r border-gray-100 flex flex-col z-40 md:z-30 transition-all duration-300 ${
+        // Phones: hidden off-screen until the menu button opens it as a drawer.
+        collapsed ? 'w-[68px] max-md:-translate-x-full' : 'w-[260px] md:w-[240px] max-md:shadow-xl'
       }`}
     >
       <Link
@@ -122,6 +124,17 @@ export default function Sidebar({ collapsed: collapsedProp, onCollapsedChange }:
           </div>
         )}
       </Link>
+      {/* Phones: a visible way out of the drawer besides tapping outside. */}
+      {!collapsed && (
+        <button
+          type="button"
+          onClick={() => setCollapsed(true)}
+          aria-label="Close menu"
+          className="md:hidden absolute right-3 top-4 flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      )}
 
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
         {navItems.map(item => (
@@ -249,7 +262,7 @@ export default function Sidebar({ collapsed: collapsedProp, onCollapsedChange }:
         onClick={() => setCollapsed(!collapsed)}
         aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
         title={collapsed ? 'Expand menu' : 'Collapse menu'}
-        className="absolute -right-3 top-20 w-6 h-6 bg-white border border-gray-200 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-600 transition-colors shadow-sm"
+        className="hidden md:flex absolute -right-3 top-20 w-6 h-6 bg-white border border-gray-200 rounded-full items-center justify-center text-gray-400 hover:text-gray-600 transition-colors shadow-sm"
       >
         {collapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronLeft className="w-3 h-3" />}
       </button>

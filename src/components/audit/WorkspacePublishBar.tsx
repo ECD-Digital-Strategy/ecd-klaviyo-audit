@@ -52,9 +52,9 @@ export default function WorkspacePublishBar({
 
   const statusControl = (
     <div className="flex shrink-0 items-center gap-2">
-      <span className="text-sm text-gray-600">Status</span>
+      <span className="hidden text-sm text-gray-600 sm:inline">Status</span>
       <Select value={audit.status} onValueChange={v => onStatusChange(v as Audit['status'])}>
-        <SelectTrigger className="h-10 w-[10.5rem] text-sm">
+        <SelectTrigger className="h-10 w-[8.5rem] text-sm sm:w-[10.5rem]" aria-label="Report status">
           <SelectValue>{statusLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -70,14 +70,17 @@ export default function WorkspacePublishBar({
 
   return (
     <div className={`fixed bottom-0 left-0 right-0 z-40 transition-[right] duration-300 ease-in-out ${besideSidePanel ? 'lg:right-[420px]' : ''} border-t border-gray-200 bg-white shadow-[0_-4px_24px_rgba(0,0,0,0.08)]`}>
-      <div className="mx-auto flex max-w-[90rem] flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+      {/* Phones: one compact row (copy, open, status, publish). The full link,
+          headings and secondary actions come back from sm up; stacked, the bar
+          took a quarter of a phone screen. */}
+      <div className="mx-auto flex max-w-[90rem] flex-row flex-wrap items-center justify-between gap-2 px-3 py-2 sm:flex-nowrap sm:items-end sm:gap-6 sm:px-5 sm:py-3.5">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-gray-900">Shareable report</p>
+          <p className="hidden text-sm font-semibold text-gray-900 sm:block">Shareable report</p>
           {hasShareLink ? (
-            <div className="mt-1.5 flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 sm:mt-1.5">
               {isViewerOnly && (
-                <p className="w-full text-xs text-blue-700">
-                  Viewer Only — link works for signed-in viewer accounts (not public anonymous access).
+                <p className="hidden w-full text-xs text-blue-700 sm:block">
+                  Viewer Only: the link works for signed-in viewer accounts, not for anyone with the link.
                 </p>
               )}
               <div className="inline-flex h-10 max-w-full items-stretch overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
@@ -86,12 +89,12 @@ export default function WorkspacePublishBar({
                   value={shareUrl}
                   aria-label="Shareable report link"
                   style={{ width: `${shareUrlInputWidthCh}ch` }}
-                  className="min-w-0 max-w-full truncate border-0 bg-transparent px-3 text-sm text-gray-700 focus:outline-none focus:ring-0"
+                  className="hidden min-w-0 max-w-full truncate border-0 bg-transparent px-3 text-sm text-gray-700 focus:outline-none focus:ring-0 sm:block"
                 />
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className="inline-flex shrink-0 items-center gap-2 border-l border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="inline-flex shrink-0 items-center gap-2 border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:px-4 sm:border-l"
                 >
                   {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
                   {copied ? 'Copied' : 'Copy link'}
@@ -100,7 +103,7 @@ export default function WorkspacePublishBar({
                   href={shareUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex shrink-0 items-center gap-2 border-l border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="inline-flex shrink-0 items-center gap-2 border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:px-4 border-l"
                 >
                   <ExternalLink className="h-4 w-4" />
                   Open
@@ -108,7 +111,7 @@ export default function WorkspacePublishBar({
               </div>
             </div>
           ) : (
-            <p className="mt-1 text-sm text-gray-500">
+            <p className="hidden mt-1 text-sm text-gray-500 sm:block">
               {isViewerOnly || isPublished
                 ? 'Generating share link…'
                 : 'Publish or set Viewer Only to generate a client-facing link.'}
@@ -116,7 +119,7 @@ export default function WorkspacePublishBar({
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-3 sm:justify-end">
+        <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2 sm:ml-0 sm:justify-end sm:gap-3">
           {statusControl}
 
           {!isPublished && (
@@ -131,7 +134,7 @@ export default function WorkspacePublishBar({
             </button>
           )}
 
-          {extraAction}
+          <div className="hidden sm:block">{extraAction}</div>
         </div>
       </div>
       {publishDisabled && publishDisabledReason && !isPublished && (
