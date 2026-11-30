@@ -1530,7 +1530,7 @@ function ApiKeyCard({
   placeholder,
   savedMessage,
 }: {
-  provider: 'openai' | 'anthropic' | 'hubspot' | 'fireflies' | 'gemini';
+  provider: 'openai' | 'anthropic' | 'hubspot' | 'ecd_connectors' | 'gemini';
   title: string;
   description: string;
   placeholder: string;
@@ -1811,11 +1811,11 @@ function SettingsTab() {
         />
 
         <ApiKeyCard
-          provider="fireflies"
-          title="Fireflies Integration"
-          description="Add a Fireflies API key so the proposal assistant can read meeting transcripts from a Fireflies link. In Fireflies: Settings, Developer, copy your API key, then paste it here. Stored securely and used server-side only."
-          placeholder="Fireflies API key"
-          savedMessage="Saved. Paste a Fireflies link into the proposal assistant and it will read the transcript."
+          provider="ecd_connectors"
+          title="Fireflies, through ECD Connectors"
+          description="Fireflies transcripts are read through ECD Connectors. Paste an ECD Connectors API key with a Fireflies scope so the assistants can read a meeting from a Fireflies link. Stored securely and used server-side only."
+          placeholder="ECD Connectors API key"
+          savedMessage="Saved. Paste a Fireflies link into the proposal assistant and it will read the transcript through ECD Connectors."
         />
 
         <CrmSyncCard />

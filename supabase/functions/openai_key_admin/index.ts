@@ -77,7 +77,7 @@ serve(async (req) => {
     await requireStaffUserId(req);
     const body = (await req.json()) as {
       action?: "set" | "status";
-      provider?: "openai" | "anthropic" | "hubspot" | "fireflies" | "gemini";
+      provider?: "openai" | "anthropic" | "hubspot" | "fireflies" | "ecd_connectors" | "gemini";
       api_key?: string;
       openai_api_key?: string;
     };
@@ -87,7 +87,12 @@ serve(async (req) => {
       openai: "openai_api_key",
       anthropic: "anthropic_api_key",
       hubspot: "hubspot_private_app_token",
+      // No longer read (Fireflies comes through ECD Connectors). Kept so a page still sending "fireflies" cannot fall
+      // through to openai_api_key below.
       fireflies: "fireflies_api_key",
+      // The ECD Connectors key Fireflies transcripts are read with (fetch-fireflies-transcript.ts); its URL is the
+      // ECD_CONNECTORS_API_URL function secret, or https://connectors.ecdigitalstrategy.com when unset.
+      ecd_connectors: "ecd_connectors_api_key",
       gemini: "gemini_api_key",
     };
     const secretKey = SECRET_KEYS[body.provider ?? "openai"] ?? "openai_api_key";

@@ -1,8 +1,15 @@
 import { getSecret } from "./app-secrets.ts";
 
+// Fireflies meetings are read through ECD Connectors' data API, GET /api/v1/fireflies/meetings/<firefliesId> (which
+// answers with the meeting's sentences), never Fireflies' own API: the fireflies_api_key secret is no longer read and
+// nothing falls back to it. Settings, read like the app's other secrets (env var first, then app_secrets):
+//   ecd_connectors_api_url  (ECD_CONNECTORS_API_URL; optional, defaults to https://connectors.ecdigitalstrategy.com)
+//   ecd_connectors_api_key  (ECD_CONNECTORS_API_KEY, an ECD Connectors key with a Fireflies scope)
+// The key reaches only the classes of meeting its scopes cover (fireflies.meetings: clients' external meetings); a
+// link to any other meeting is answered as not found.
+
 const FETCH_TIMEOUT_MS = 20_000;
 const MAX_TRANSCRIPT_CHARS = 200_000;
-const FIREFLIES_GRAPHQL_URL = "https://api.fireflies.ai/graphql";
 
 export type FirefliesFetchResult =
   | { ok: true; transcript_id: string; title: string; content: string; truncated: boolean }
@@ -45,17 +52,6 @@ export function extractFirefliesTranscriptId(input: string): string | null {
   return null;
 }
 
-const TRANSCRIPT_QUERY = `query Transcript($id: String!) {
-  transcript(id: $id) {
-    title
-    dateString
-    duration
-    participants
-    summary { overview action_items keywords }
-    sentences { speaker_name text }
-  }
-}`;
-
 type FirefliesSentence = { speaker_name?: string | null; text?: string | null };
 type FirefliesTranscript = {
   title?: string | null;
@@ -66,7 +62,37 @@ type FirefliesTranscript = {
   sentences?: FirefliesSentence[] | null;
 };
 
-function formatTranscript(t: FirefliesTranscript): string {
+/** One meeting as ECD Connectors answers it (apps/web/src/lib/admin/api-fireflies.ts there); only what is read here. */
+export type ConnectorsMeeting = {
+  firefliesId: string;
+  date: string; // when it started, UTC to the microsecond
+  title: string | null;
+  durationMinutes: number | null;
+  summary: { overview: string | null; actionItems: string | null; keywords: string[] } | null;
+  people: Array<{ email: string | null; name: string | null; participated: boolean }> | null;
+  sentences?: Array<{ speakerName: string | null; text: string }>;
+};
+
+/**
+ * An ECD Connectors meeting as the Fireflies fields this file used to select (title dateString duration participants
+ * summary { overview action_items keywords } sentences { speaker_name text }). participants is rebuilt from the people
+ * who took part (address, else name), lower-cased addresses sorted by address rather than Fireflies' order.
+ */
+export function transcriptOfMeeting(m: ConnectorsMeeting): FirefliesTranscript {
+  const at = Date.parse((m.date ?? "").replace(/(\.\d{3})\d+/, "$1"));
+  return {
+    title: m.title,
+    dateString: Number.isFinite(at) ? new Date(at).toISOString() : null,
+    duration: m.durationMinutes,
+    participants: (m.people ?? []).filter((p) => p.participated).map((p) => p.email ?? p.name ?? "").filter(Boolean),
+    summary: m.summary
+      ? { overview: m.summary.overview, action_items: m.summary.actionItems, keywords: m.summary.keywords }
+      : null,
+    sentences: (m.sentences ?? []).map((s) => ({ speaker_name: s.speakerName, text: s.text })),
+  };
+}
+
+export function formatTranscript(t: FirefliesTranscript): string {
   const lines: string[] = ["Fireflies meeting transcript"];
   if (t.title) lines.push(`Title: ${t.title}`);
   if (t.dateString) lines.push(`Date: ${t.dateString}`);
@@ -104,66 +130,46 @@ function formatTranscript(t: FirefliesTranscript): string {
   return lines.join("\n");
 }
 
-function classifyErrors(status: number, errors: Array<{ message?: string; code?: string; extensions?: { code?: string } }>): FirefliesFetchResult | null {
-  const blob = errors
-    .map(e => `${e.code ?? ""} ${e.extensions?.code ?? ""} ${e.message ?? ""}`)
-    .join(" ")
-    .toLowerCase();
-  if (status === 401 || status === 403 || /unauthor|invalid.*(api.?key|token|authorization)|forbidden/.test(blob)) {
-    return {
-      ok: false,
-      error_code: "not_authorized",
-      message: "Fireflies rejected the API key. Check the Fireflies key in Settings, or paste the transcript text.",
-    };
+// ECD Connectors' public address. A setting (ECD_CONNECTORS_API_URL) overrides it, for a test instance.
+export const ECD_CONNECTORS_DEFAULT_URL = "https://connectors.ecdigitalstrategy.com";
+
+const NOT_CONFIGURED =
+  "Fireflies transcripts are read through ECD Connectors, which has no API key here yet: paste an ECD Connectors API key in Admin. Or paste the transcript text.";
+
+/** A secret, or "" when it is not set anywhere. */
+async function setting(name: string): Promise<string> {
+  try {
+    return (await getSecret(name)).trim();
+  } catch {
+    return "";
   }
-  if (/not.?found|object_not_found|no.*transcript/.test(blob)) {
-    return { ok: false, error_code: "not_found", message: "That Fireflies transcript could not be found." };
-  }
-  return null;
 }
 
 /**
- * Fetch a Fireflies meeting transcript via the Fireflies GraphQL API. Requires a
- * workspace API key stored as the `fireflies_api_key` secret (Fireflies dashboard,
- * Settings, Developer/API). Transcripts are private, so there is no anonymous
- * fallback: without a valid key this returns not_authorized.
+ * Fetch a Fireflies meeting transcript through ECD Connectors. Without an API key this returns not_configured (the address defaults to ECD_CONNECTORS_DEFAULT_URL),
+ * never a read from Fireflies.
  */
-export async function fetchFirefliesTranscript(url: string): Promise<FirefliesFetchResult> {
+export async function fetchFirefliesTranscript(
+  url: string,
+  fetchImpl: typeof fetch = fetch,
+  read: (name: string) => Promise<string> = setting,
+): Promise<FirefliesFetchResult> {
   const transcriptId = extractFirefliesTranscriptId(url);
   if (!transcriptId) {
     return { ok: false, error_code: "invalid_url", message: "Not a Fireflies transcript link" };
   }
 
-  let apiKey = "";
-  try {
-    apiKey = await getSecret("fireflies_api_key");
-  } catch {
-    return {
-      ok: false,
-      error_code: "not_configured",
-      message: "No Fireflies API key is configured. Add one under Settings, or paste the transcript text.",
-    };
-  }
-  if (!apiKey) {
-    return {
-      ok: false,
-      error_code: "not_configured",
-      message: "No Fireflies API key is configured. Add one under Settings, or paste the transcript text.",
-    };
-  }
+  const base = ((await read("ecd_connectors_api_url")) || ECD_CONNECTORS_DEFAULT_URL).replace(/\/+$/, "");
+  const apiKey = await read("ecd_connectors_api_key");
+  if (!apiKey) return { ok: false, error_code: "not_configured", message: NOT_CONFIGURED };
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetch(FIREFLIES_GRAPHQL_URL, {
-      method: "POST",
+    res = await fetchImpl(`${base}/api/v1/fireflies/meetings/${encodeURIComponent(transcriptId)}`, {
       signal: controller.signal,
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({ query: TRANSCRIPT_QUERY, variables: { id: transcriptId } }),
+      headers: { accept: "application/json", authorization: `Bearer ${apiKey}` },
     });
   } catch (e) {
     clearTimeout(timer);
@@ -171,35 +177,31 @@ export async function fetchFirefliesTranscript(url: string): Promise<FirefliesFe
   }
   clearTimeout(timer);
 
-  let payload: { data?: { transcript?: FirefliesTranscript | null }; errors?: Array<{ message?: string; code?: string; extensions?: { code?: string } }> };
-  try {
-    payload = await res.json();
-  } catch {
-    if (res.status === 401 || res.status === 403) {
-      return {
-        ok: false,
-        error_code: "not_authorized",
-        message: "Fireflies rejected the API key. Check the Fireflies key in Settings, or paste the transcript text.",
-      };
-    }
-    return { ok: false, error_code: "fetch_failed", message: "Fireflies returned an unreadable response." };
+  const payload = (await res.json().catch(() => null)) as { meeting?: ConnectorsMeeting; error?: string } | null;
+
+  if (res.status === 401 || res.status === 403) {
+    return {
+      ok: false,
+      error_code: "not_authorized",
+      message: `ECD Connectors rejected the key${payload?.error ? ` (${payload.error})` : ""}. Check ECD_CONNECTORS_API_KEY, or paste the transcript text.`,
+    };
+  }
+  if (res.status === 404) {
+    // A bad id, a meeting Connectors has not synced yet, and one outside the key's scopes are all a 404.
+    return {
+      ok: false,
+      error_code: "not_found",
+      message: "That Fireflies transcript could not be found in ECD Connectors (it may be internal, a prospect call, or not synced yet).",
+    };
+  }
+  if (!res.ok) {
+    return { ok: false, error_code: "fetch_failed", message: payload?.error ?? `ECD Connectors request failed (${res.status})` };
+  }
+  if (!payload?.meeting) {
+    return { ok: false, error_code: "fetch_failed", message: "ECD Connectors returned an unreadable response." };
   }
 
-  const transcript = payload.data?.transcript ?? null;
-  if (payload.errors?.length && !transcript) {
-    const classified = classifyErrors(res.status, payload.errors);
-    if (classified) return classified;
-    return { ok: false, error_code: "fetch_failed", message: payload.errors[0]?.message ?? "Fireflies request failed" };
-  }
-  if (!res.ok && !transcript) {
-    const classified = classifyErrors(res.status, payload.errors ?? []);
-    if (classified) return classified;
-    return { ok: false, error_code: "fetch_failed", message: `Fireflies request failed (${res.status})` };
-  }
-  if (!transcript) {
-    return { ok: false, error_code: "not_found", message: "That Fireflies transcript could not be found." };
-  }
-
+  const transcript = transcriptOfMeeting(payload.meeting);
   const full = formatTranscript(transcript);
   const truncated = full.length > MAX_TRANSCRIPT_CHARS;
   return {
