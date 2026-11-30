@@ -5,6 +5,11 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { reloadOnceForStaleChunk } from './lib/stale-chunk-reload';
+import { prefetchPublicReport } from './lib/report-prefetch';
+
+// A client's report link: ask for the report's data now, alongside loading its
+// code, rather than after (see report-prefetch.ts).
+prefetchPublicReport();
 
 // A tab opened before a deploy asks for page chunks that no longer exist. Reload
 // once to pick up the new build; the guard stops a reload loop if it still fails.

@@ -34,6 +34,7 @@ import type { DeliverabilitySnapshot } from './deliverability';
 import type { RevenueBreakdown } from './revenue-breakdown';
 import type { BenchmarkConfig } from './benchmarks';
 import type { CoreFlowRecommendations } from './core-flow-recommendations';
+import { invokeAuditPublic, takePrefetchedPublicReport } from './report-prefetch';
 
 const FLOW_SNAPSHOT_SELECT =
   'id, audit_id, client_id, flow_id, name, status, trigger_type, archived, created_at_klaviyo, updated_at_klaviyo, fetched_at, action_count:raw->attributes->action_count, flow_actions:raw->relationships->flow_actions->data';
@@ -697,7 +698,8 @@ export async function fetchAuditReportBundleForAudit(audit: Audit): Promise<Audi
 export async function fetchPublicAuditReportBundle(token: string): Promise<AuditReportBundle | null> {
   // ?preview=1 is Emil's own link from the Outreach page: not counted as an open.
   const preview = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('preview');
-  const res = await supabase.functions.invoke('audit_public', { body: { token, preview } });
+  // Usually already on its way: started when the app booted (report-prefetch.ts).
+  const res = await (takePrefetchedPublicReport(token, preview) ?? invokeAuditPublic(token, preview));
   // Null only for a real not found; a backend error throws so the page can offer a retry.
   const data = resolvePublicInvoke<typeof res.data>(res.data, res.error);
   if (!data) return null;
