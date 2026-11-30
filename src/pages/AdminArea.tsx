@@ -1813,7 +1813,7 @@ function SettingsTab() {
         <ApiKeyCard
           provider="ecd_connectors"
           title="Fireflies, through ECD Connectors"
-          description="Fireflies transcripts are read through ECD Connectors. Paste an ECD Connectors API key with a Fireflies scope so the assistants can read a meeting from a Fireflies link (the ECD Connectors address is set on the server as ECD_CONNECTORS_API_URL). Stored securely and used server-side only."
+          description="Fireflies transcripts are read through ECD Connectors. Paste an ECD Connectors API key with a Fireflies scope so the assistants can read a meeting from a Fireflies link. Stored securely and used server-side only."
           placeholder="ECD Connectors API key"
           savedMessage="Saved. Paste a Fireflies link into the proposal assistant and it will read the transcript through ECD Connectors."
         />

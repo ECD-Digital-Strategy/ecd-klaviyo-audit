@@ -3,7 +3,7 @@ import { getSecret } from "./app-secrets.ts";
 // Fireflies meetings are read through ECD Connectors' data API, GET /api/v1/fireflies/meetings/<firefliesId> (which
 // answers with the meeting's sentences), never Fireflies' own API: the fireflies_api_key secret is no longer read and
 // nothing falls back to it. Settings, read like the app's other secrets (env var first, then app_secrets):
-//   ecd_connectors_api_url  (ECD_CONNECTORS_API_URL, e.g. https://connectors.ecdigitalstrategy.com)
+//   ecd_connectors_api_url  (ECD_CONNECTORS_API_URL; optional, defaults to https://connectors.ecdigitalstrategy.com)
 //   ecd_connectors_api_key  (ECD_CONNECTORS_API_KEY, an ECD Connectors key with a Fireflies scope)
 // The key reaches only the classes of meeting its scopes cover (fireflies.meetings: clients' external meetings); a
 // link to any other meeting is answered as not found.
@@ -130,8 +130,11 @@ export function formatTranscript(t: FirefliesTranscript): string {
   return lines.join("\n");
 }
 
+// ECD Connectors' public address. A setting (ECD_CONNECTORS_API_URL) overrides it, for a test instance.
+export const ECD_CONNECTORS_DEFAULT_URL = "https://connectors.ecdigitalstrategy.com";
+
 const NOT_CONFIGURED =
-  "Fireflies transcripts are read through ECD Connectors, which is not set up: set ECD_CONNECTORS_API_URL and ECD_CONNECTORS_API_KEY. Or paste the transcript text.";
+  "Fireflies transcripts are read through ECD Connectors, which has no API key here yet: paste an ECD Connectors API key in Admin. Or paste the transcript text.";
 
 /** A secret, or "" when it is not set anywhere. */
 async function setting(name: string): Promise<string> {
@@ -143,7 +146,7 @@ async function setting(name: string): Promise<string> {
 }
 
 /**
- * Fetch a Fireflies meeting transcript through ECD Connectors. Without both settings this returns not_configured,
+ * Fetch a Fireflies meeting transcript through ECD Connectors. Without an API key this returns not_configured (the address defaults to ECD_CONNECTORS_DEFAULT_URL),
  * never a read from Fireflies.
  */
 export async function fetchFirefliesTranscript(
@@ -156,9 +159,9 @@ export async function fetchFirefliesTranscript(
     return { ok: false, error_code: "invalid_url", message: "Not a Fireflies transcript link" };
   }
 
-  const base = (await read("ecd_connectors_api_url")).replace(/\/+$/, "");
+  const base = ((await read("ecd_connectors_api_url")) || ECD_CONNECTORS_DEFAULT_URL).replace(/\/+$/, "");
   const apiKey = await read("ecd_connectors_api_key");
-  if (!base || !apiKey) return { ok: false, error_code: "not_configured", message: NOT_CONFIGURED };
+  if (!apiKey) return { ok: false, error_code: "not_configured", message: NOT_CONFIGURED };
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);

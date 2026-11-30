@@ -85,16 +85,23 @@ Deno.test("reads the one-meeting endpoint with the Connectors key", async () => 
   assertEquals(calls, [{ url: "https://connectors.example.test/api/v1/fireflies/meetings/01SYNTHETICMEETING0001", auth: "Bearer ecdc_synthetic" }]);
 });
 
-Deno.test("missing settings: not_configured, and Fireflies is never called", async () => {
+Deno.test("no API key: not_configured, and nothing is called", async () => {
   let called = false;
   const fake = (() => { called = true; return Promise.resolve(new Response("{}")); }) as typeof fetch;
-  const r = await fetchFirefliesTranscript("01SYNTHETICMEETING0001", fake, settings("", "ecdc_synthetic"));
+  const r = await fetchFirefliesTranscript("01SYNTHETICMEETING0001", fake, settings("", ""));
   assertEquals(r.ok, false);
   if (!r.ok) {
     assertEquals(r.error_code, "not_configured");
-    assert(r.message.includes("ECD_CONNECTORS_API_URL and ECD_CONNECTORS_API_KEY"));
+    assert(r.message.includes("ECD Connectors API key"));
   }
   assertEquals(called, false);
+});
+
+Deno.test("no address set: the ECD Connectors default is used", async () => {
+  const calls: string[] = [];
+  const fake = ((u: string) => { calls.push(String(u)); return Promise.resolve(new Response(JSON.stringify({ error: "x" }), { status: 404 })); }) as typeof fetch;
+  await fetchFirefliesTranscript("01SYNTHETICMEETING0001", fake, settings("", "ecdc_synthetic"));
+  assertEquals(calls, ["https://connectors.ecdigitalstrategy.com/api/v1/fireflies/meetings/01SYNTHETICMEETING0001"]);
 });
 
 Deno.test("404 is not_found, 401 is not_authorized", async () => {
