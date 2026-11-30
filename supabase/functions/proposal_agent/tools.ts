@@ -45,7 +45,7 @@ export const AGENT_TOOLS: LlmTool[] = [
   {
     name: "fetch_fireflies_transcript",
     description:
-      "Fetch the transcript and summary of a Fireflies meeting (app.fireflies.ai/view/... link). Use whenever the user shares a Fireflies link. Returns not_configured if no Fireflies API key is set, or not_authorized if the key is rejected.",
+      "Fetch the transcript and summary of a Fireflies meeting (app.fireflies.ai/view/... link). Use whenever the user shares a Fireflies link. Returns not_configured if ECD Connectors (which Fireflies is read through) is not set up, or not_authorized if its key is rejected.",
     input_schema: {
       type: "object",
       properties: { url: { type: "string", description: "The Fireflies transcript URL the user shared" } },

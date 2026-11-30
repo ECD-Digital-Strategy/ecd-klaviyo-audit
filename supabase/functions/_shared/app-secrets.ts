@@ -9,7 +9,9 @@ const ENV_OVERRIDES: Record<string, string> = {
   openai_api_key: "OPENAI_API_KEY",
   anthropic_api_key: "ANTHROPIC_API_KEY",
   hubspot_private_app_token: "HUBSPOT_PRIVATE_APP_TOKEN",
-  fireflies_api_key: "FIREFLIES_API_KEY",
+  // Fireflies is read through ECD Connectors (fetch-fireflies-transcript.ts); fireflies_api_key is no longer read.
+  ecd_connectors_api_url: "ECD_CONNECTORS_API_URL",
+  ecd_connectors_api_key: "ECD_CONNECTORS_API_KEY",
   gemini_api_key: "GEMINI_API_KEY",
   xero_client_id: "XERO_CLIENT_ID",
   xero_client_secret: "XERO_CLIENT_SECRET",
