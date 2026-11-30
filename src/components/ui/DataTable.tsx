@@ -10,7 +10,9 @@ import type { SortDir } from '../../lib/list-params';
  * each row's title (keyboard, screen readers, right-click "open in new tab").
  */
 
-const TH = 'px-6 py-3 text-xs font-medium uppercase tracking-wide text-gray-500';
+// relative: keeps a screen-reader-only label (sr-only is absolutely placed) inside
+// the table's scroll box; without it the label escaped and widened the phone page.
+const TH = 'relative px-6 py-3 text-xs font-medium uppercase tracking-wide text-gray-500';
 
 export function Th({ children, align = 'left', className }: { children?: ReactNode; align?: 'left' | 'right'; className?: string }) {
   return (

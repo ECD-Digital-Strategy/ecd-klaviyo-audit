@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarRange, ChevronDown, FileSignature, LayoutTemplate, FileCheck2, Plus, Settings2 } from 'lucide-react';
 import TopBar from '../components/layout/TopBar';
-import GlobalSearch from '../components/ui/GlobalSearch';
 import ProposalList from '../components/proposal/ProposalList';
 import ProposalKPIs from '../components/proposal/ProposalKPIs';
 import ProposalTemplatesPanel from '../components/proposal/ProposalTemplatesPanel';
@@ -262,10 +261,10 @@ export default function Proposals() {
       <TopBar
         title="Proposals"
         subtitle={`${proposals.length} total proposals`}
-        hideSearch
+        // The top bar's own search: a box on computers, a button on phones (a
+        // box here did not fit a phone and widened the whole page).
         actions={
-          <div className="flex items-center gap-3">
-            <GlobalSearch />
+          <div className="flex flex-wrap items-center gap-2 md:gap-3">
             <button
               onClick={openNewProposal}
               className="flex items-center gap-2 px-4 py-2 gradient-bg text-white text-sm font-medium rounded-lg hover:opacity-90 transition-opacity"

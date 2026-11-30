@@ -332,7 +332,7 @@ function UsersTab() {
           <div className="px-6 py-8 text-sm text-gray-400">Loading users…</div>
         ) : (
           sorted.map(user => (
-          <div key={user.id} className="flex items-center justify-between px-6 py-4 gap-4">
+          <div key={user.id} className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-full gradient-bg flex items-center justify-center text-white text-xs font-bold">
                 {(user.name || user.email || 'U')
@@ -386,7 +386,7 @@ function UsersTab() {
                 <p className="text-xs text-gray-500">{user.email || '—'}</p>
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               {/* On the LEFT of the controls, so appearing and disappearing
                   never shifts the checkboxes and buttons mid-click. */}
               {savingRoleFor === user.id && (

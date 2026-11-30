@@ -353,8 +353,8 @@ export default function ProposalList({ proposals, onDeleted, onUpdated, emptyAct
         </div>
       </Modal>
 
-      <div className="flex items-center gap-3 mb-6">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-wrap items-center gap-3 mb-6">
+        <div className="relative min-w-[200px] flex-1 basis-full sm:basis-auto max-w-md">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
