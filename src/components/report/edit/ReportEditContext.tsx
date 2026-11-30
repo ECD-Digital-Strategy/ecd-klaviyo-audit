@@ -248,6 +248,7 @@ export function ReportEditProvider({
   sections,
   onAuditChange,
   onSectionsChange,
+  onSaved,
   children,
 }: {
   editMode: boolean;
@@ -256,6 +257,8 @@ export function ReportEditProvider({
   sections: AuditSection[];
   onAuditChange: (next: Audit) => void;
   onSectionsChange: (next: AuditSection[]) => void;
+  /** Called after edits are saved, e.g. to note that a published report now has a draft. */
+  onSaved?: () => void;
   children: ReactNode;
 }) {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
@@ -267,6 +270,8 @@ export function ReportEditProvider({
   const inFlight = useRef(new Map<() => Promise<void>, Promise<SaveResult>>());
   // Keys whose last write failed; the status stays "error" while any remain.
   const failed = useRef<Set<string>>(new Set());
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
   const toast = useToast();
 
   const settleStatus = useCallback((anyFailed: boolean, showToast: boolean) => {
@@ -276,6 +281,7 @@ export function ReportEditProvider({
       return;
     }
     setSaveStatus('saved');
+    onSavedRef.current?.();
     if (showToast) scheduleSavedToast(toast);
     window.setTimeout(() => setSaveStatus(s => (s === 'saved' ? 'idle' : s)), 2500);
   }, [toast]);

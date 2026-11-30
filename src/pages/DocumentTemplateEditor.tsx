@@ -4,6 +4,7 @@ import { ArrowLeft, Check, Loader2 } from 'lucide-react';
 import { getDocumentTemplate, updateDocumentTemplate } from '../lib/documents-db';
 import SimpleRichEditor from '../components/ui/SimpleRichEditor';
 import type { DocumentTemplate } from '../lib/types';
+import { MobileMenuButton } from '../components/layout/TopBar';
 
 type SaveStatus = 'idle' | 'saving' | 'saved';
 
@@ -34,7 +35,8 @@ function EditorInner({ initial }: { initial: DocumentTemplate }) {
 
   return (
     <div>
-      <header className="flex h-16 items-center gap-3 border-b border-gray-100 bg-white px-6">
+      <header className="flex h-16 items-center gap-3 border-b border-gray-100 bg-white px-4 md:px-6">
+        <MobileMenuButton />
         <button onClick={() => navigate('/documents?tab=templates')} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-50 hover:text-gray-600" aria-label="Back">
           <ArrowLeft className="h-4 w-4" />
         </button>

@@ -21,6 +21,7 @@ import type {
   ProposalLineItem,
   ProposalTemplate,
 } from '../lib/types';
+import { MobileMenuButton } from '../components/layout/TopBar';
 
 /** Present a template as a proposal-shaped object so the shared editor
  * components can render it. Client, cover, signing, and status fields are
@@ -177,6 +178,7 @@ export default function TemplateEditor() {
       <div className="min-h-screen bg-brand-surface">
         <header className="sticky top-0 z-20 border-b border-gray-100 bg-white/90 backdrop-blur print:hidden">
           <div className="mx-auto flex h-14 max-w-[960px] items-center gap-3 px-4">
+            <MobileMenuButton />
             <Link
               to="/proposals?tab=templates"
               className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium leading-none text-gray-500 hover:text-gray-900"

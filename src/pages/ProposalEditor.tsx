@@ -15,6 +15,7 @@ import {
   type ProposalEditSet,
 } from '../lib/proposal-agent';
 import { hasClientSignature } from '../lib/proposal-status';
+import { MobileMenuButton } from '../components/layout/TopBar';
 
 function SaveStatusDot() {
   const { saveStatus } = useProposalEdit();
@@ -111,6 +112,7 @@ export default function ProposalEditor() {
           <div className="min-h-screen bg-brand-surface">
             <header className="sticky top-0 z-20 border-b border-gray-100 bg-white/90 backdrop-blur print:hidden">
               <div className="mx-auto flex h-14 max-w-[960px] items-center gap-4 px-4">
+                <MobileMenuButton />
                 <Link
                   to={`/proposals/${proposal.id}`}
                   className="inline-flex items-center gap-1.5 text-sm font-medium leading-none text-gray-500 hover:text-gray-900"

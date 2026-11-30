@@ -33,6 +33,8 @@ import {
   listAuditEvents,
   listIndustryEmailLibrary,
   publishAudit,
+  getAuditPublishedAt,
+  getAuditLastEditedAt,
   updateAudit,
   updateAuditStatus,
   listAuditSections,
@@ -47,6 +49,8 @@ import { klaviyoScopePermissionWarnings } from '../lib/klaviyo-fetch-diagnostics
 import { lazyAuditReportView, preloadAuditReportView } from '../lib/preload-audit-report-view';
 import { supabase } from '../lib/supabase';
 import { useToast } from '../components/ui/Toast';
+import RepublishBanner from '../components/audit/RepublishBanner';
+import { hasUnpublishedChanges } from '../lib/draft-state';
 
 const AuditReportView = lazy(lazyAuditReportView);
 const WebAuditReportView = lazy(() => import('../components/report/WebAuditReportView'));
@@ -102,6 +106,26 @@ export default function AuditWorkspace() {
   // or opening another audit starts read-only again.
   const [liveEditing, setLiveEditing] = useState(false);
   useEffect(() => { setLiveEditing(false); }, [id]);
+  // Draft-then-republish: when the client's copy was saved, and whether the
+  // draft has moved on since (see lib/draft-state.ts).
+  const [publishedAt, setPublishedAt] = useState<string | null>(null);
+  const [lastEditedAt, setLastEditedAt] = useState<string | null>(null);
+  const [savedSincePublish, setSavedSincePublish] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setSavedSincePublish(false);
+    setPublishedAt(null);
+    setLastEditedAt(null);
+    if (!id) return;
+    Promise.all([getAuditPublishedAt(id), getAuditLastEditedAt(id)])
+      .then(([pub, edited]) => {
+        if (cancelled) return;
+        setPublishedAt(pub);
+        setLastEditedAt(edited);
+      })
+      .catch(() => { /* the banner then shows without a date */ });
+    return () => { cancelled = true; };
+  }, [id]);
   const [analysisInProgress, setAnalysisInProgress] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   // Draft audits are created by the wizard and run from here.
@@ -361,6 +385,10 @@ export default function AuditWorkspace() {
       const updated = await publishAudit(audit.id);
       setAudit(updated);
       setPublishBlockedReason('');
+      // publishAudit saved the client's copy just now.
+      setPublishedAt(await getAuditPublishedAt(audit.id).catch(() => new Date().toISOString()));
+      setSavedSincePublish(false);
+      setLastEditedAt(null);
       const report = await getAuditReportBundleById(audit.id);
       if (report) setReportBundle({ ...report, audit: updated, client: client ?? report.client });
     } catch (e) {
@@ -387,6 +415,12 @@ export default function AuditWorkspace() {
     try {
       const updated = await updateAuditStatus(audit.id, newStatus);
       setAudit(updated);
+      if (newStatus === 'published') {
+        // Publishing saved the client's copy just now.
+        setPublishedAt(await getAuditPublishedAt(audit.id).catch(() => new Date().toISOString()));
+        setSavedSincePublish(false);
+        setLastEditedAt(null);
+      }
       if (reportBundle) {
         setReportBundle({ ...reportBundle, audit: updated, client: client ?? reportBundle.client });
       }
@@ -489,8 +523,20 @@ export default function AuditWorkspace() {
   ) : null;
 
   const reportIsLive = audit.status === 'published' || audit.status === 'viewer_only';
-  const editing = !reportIsLive || liveEditing;
-  const liveEditToggle = reportIsLive ? (
+  // Published reports (not outreach teasers) are served from the copy saved at
+  // publish time, so the workspace is a draft: edit freely, then republish.
+  // Viewer-only links and outreach teasers still read the working copy live,
+  // so they keep the deliberate "Edit report" step.
+  const usesDraft = audit.status === 'published' && !audit.is_outreach;
+  const editsGoLive = reportIsLive && !usesDraft;
+  const editing = !editsGoLive || liveEditing;
+  const draftChanged = hasUnpublishedChanges({
+    publishedAt,
+    auditUpdatedAt: audit.updated_at,
+    lastEditedAt,
+    savedSincePublish,
+  });
+  const liveEditToggle = editsGoLive ? (
     <button
       type="button"
       onClick={() => setLiveEditing(v => !v)}
@@ -513,6 +559,7 @@ export default function AuditWorkspace() {
       sections={sections}
       onAuditChange={setAudit}
       onSectionsChange={setSections}
+      onSaved={() => { if (usesDraft) setSavedSincePublish(true); }}
     >
       <div className="flex min-h-screen">
       <div className="min-w-0 flex-1 pb-24">
@@ -571,7 +618,20 @@ export default function AuditWorkspace() {
           </div>
         )}
 
-        {reportIsLive && (
+        {usesDraft && (
+          <RepublishBanner
+            auditId={audit.id}
+            publishedAt={publishedAt}
+            changed={draftChanged}
+            onRepublished={at => {
+              setPublishedAt(at);
+              setSavedSincePublish(false);
+              setLastEditedAt(null);
+            }}
+          />
+        )}
+
+        {editsGoLive && (
           liveEditing ? (
             <div role="status" className="report-viewport-bleed flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-amber-200 bg-amber-50 px-6 py-2.5 text-center text-sm text-amber-900">
               <span>

@@ -467,7 +467,56 @@ export async function publishAudit(auditId: string): Promise<Audit> {
   const now = new Date().toISOString();
   const result = await updateAudit(auditId, { status: 'published', public_share_token: token, published_at: now });
   void recordAuditEvent(auditId, 'published');
+  // Save the version the link shows. If this fails the link still works: its
+  // first view saves the current report instead (audit_public).
+  await saveAuditPublishedCopy(auditId).catch(e => console.error('Could not save the published copy', e));
   return result;
+}
+
+/**
+ * Draft-then-republish: the share link serves the copy saved when the report
+ * was last published, so edits in the workspace are a draft until this runs.
+ * Returns when the copy was saved, or null for a report that stays live
+ * (outreach teasers).
+ */
+export async function saveAuditPublishedCopy(auditId: string): Promise<string | null> {
+  const { data, error } = await supabase.functions.invoke('audit_public', { body: { action: 'publish', audit_id: auditId } });
+  if (error) throw new Error('Could not republish. Please try again.');
+  const body = data as { ok?: boolean; published_at?: string; live?: boolean; error?: { message?: string } } | null;
+  if (!body?.ok) throw new Error(body?.error?.message || 'Could not republish. Please try again.');
+  return body.live ? null : (body.published_at ?? null);
+}
+
+/** Republish an already published report: the draft becomes what the client sees. */
+export async function republishAudit(auditId: string): Promise<string | null> {
+  const publishedAt = await saveAuditPublishedCopy(auditId);
+  void recordAuditEvent(auditId, 'published', { republished: true });
+  return publishedAt;
+}
+
+/** When the version on the client's link was saved, or null if none is saved yet. */
+export async function getAuditPublishedAt(auditId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('audit_published_snapshots')
+    .select('published_at')
+    .eq('audit_id', auditId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as { published_at?: string } | null)?.published_at ?? null;
+}
+
+/** The most recent "edited" activity on an audit, to tell whether the draft has moved on. */
+export async function getAuditLastEditedAt(auditId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('audit_events')
+    .select('created_at')
+    .eq('audit_id', auditId)
+    .eq('event_type', 'edited')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as { created_at?: string } | null)?.created_at ?? null;
 }
 
 export async function updateAuditStatus(auditId: string, status: Audit['status']): Promise<Audit> {
