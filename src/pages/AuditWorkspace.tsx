@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, lazy, Suspense } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { Check, ExternalLink, FileSignature, History, Loader2, Pencil, Sparkles } from 'lucide-react';
+import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
+import { canUseOutreach } from '../lib/outreach-access';
+import { ArrowLeft, Check, ExternalLink, FileSignature, History, Loader2, Pencil, Sparkles } from 'lucide-react';
 import AuditContextAssistant from '../components/audit/AuditContextAssistant';
 import WebAuditAgentPanel from '../components/audit/WebAuditAgentPanel';
 import { runKlaviyoAudit, runWebAudit } from '../lib/audit-run';
@@ -558,6 +559,17 @@ export default function AuditWorkspace() {
             </div>
           }
         />
+
+        {/* Outreach audits are left out of the Audits list on purpose, so the
+            way back to the prospect is a link here, not the sidebar. */}
+        {audit.is_outreach && canUseOutreach(user?.email) && (
+          <div className="report-viewport-bleed border-b border-gray-100 bg-white px-4 py-2 md:px-8">
+            <Link to="/outreach?tab=prospects" className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-900">
+              <ArrowLeft className="h-4 w-4" aria-hidden />
+              Back to Outreach
+            </Link>
+          </div>
+        )}
 
         {reportIsLive && (
           liveEditing ? (

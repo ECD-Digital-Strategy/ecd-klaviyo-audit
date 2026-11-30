@@ -47,7 +47,7 @@ export default function TopBar({ title, subtitle, leadingIcon, actions, hideSear
             <button
               type="button"
               onClick={() => setPhoneSearchOpen(o => !o)}
-              aria-label={phoneSearchOpen ? 'Close search' : 'Search clients and audits'}
+              aria-label={phoneSearchOpen ? 'Close search' : 'Search'}
               aria-expanded={phoneSearchOpen}
               className={ICON_BUTTON}
             >

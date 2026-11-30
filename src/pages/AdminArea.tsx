@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Users,
   Key,
@@ -16,13 +16,19 @@ import {
   RefreshCw,
   Check,
   ShieldCheck,
+  ClipboardCheck,
+  FileSignature,
+  FileText,
+  Send,
+  ArrowRight,
 } from 'lucide-react';
 import TopBar from '../components/layout/TopBar';
 import Modal from '../components/ui/Modal';
 import ImageUploadZone from '../components/ui/ImageUploadZone';
 import { useAuth } from '../contexts/AuthContext';
 import HoverTooltip from '../components/ui/HoverTooltip';
-import { ALL_AREAS, AREA_LABELS, canManageUsers } from '../lib/access';
+import { ALL_AREAS, AREA_LABELS, canAccessArea, canManageUsers } from '../lib/access';
+import { canUseOutreach } from '../lib/outreach-access';
 import type { AppAccess, AppArea } from '../lib/types';
 import { Select, SelectContent, SelectItem, SelectItemText, SelectTrigger, SelectValue } from '../components/ui/select';
 import { supabase } from '../lib/supabase';
@@ -89,11 +95,73 @@ export default function AdminArea() {
       <div className="p-4 md:p-8 animate-fade-in">
         <Tabs label="Settings sections" items={visibleTabs} value={tab} onChange={setTab} />
 
+        <OtherSettings />
+
         {tab === 'users' && isAdmin && <UsersTab />}
         {tab === 'revenue_opportunities' && <RevenueOpportunitiesTab />}
         {tab === 'settings' && <SettingsTab />}
       </div>
     </div>
+  );
+}
+
+/**
+ * The settings that live with their own area (each area's settings sit next to
+ * the work they shape), listed here so Settings is the one place to start
+ * looking. Each link shows only to people who can open that area.
+ */
+function OtherSettings() {
+  const { user } = useAuth();
+  const links = [
+    canAccessArea(user, 'audits') && {
+      to: '/audits?tab=report_display',
+      label: 'Audit settings',
+      detail: 'Report display, Klaviyo benchmarks, core flow standards, email library',
+      icon: ClipboardCheck,
+    },
+    canAccessArea(user, 'proposals') && {
+      to: '/proposals?tab=settings',
+      label: 'Proposal settings',
+      detail: 'Defaults, invoice and welcome emails, agency knowledge',
+      icon: FileSignature,
+    },
+    canAccessArea(user, 'documents') && {
+      to: '/documents?tab=settings',
+      label: 'Document settings',
+      detail: 'Sending defaults and the assistant voice',
+      icon: FileText,
+    },
+    canUseOutreach(user?.email) && {
+      to: '/outreach?tab=settings',
+      label: 'Outreach settings',
+      detail: 'Mailbox, sending limits and follow-up timing',
+      icon: Send,
+    },
+  ].filter(Boolean) as { to: string; label: string; detail: string; icon: typeof Send }[];
+
+  if (links.length === 0) return null;
+  return (
+    <nav aria-label="Settings in other areas" className="mb-6">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">Settings in other areas</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {links.map(l => (
+          <Link
+            key={l.to}
+            to={l.to}
+            className="group flex items-start gap-3 rounded-xl border border-gray-100 bg-white p-4 card-shadow hover:border-brand-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40"
+          >
+            <l.icon className="mt-0.5 h-4 w-4 shrink-0 text-brand-primary" aria-hidden />
+            <span className="min-w-0">
+              <span className="flex items-center gap-1 text-sm font-medium text-gray-900 group-hover:text-brand-primary">
+                {l.label}
+                <ArrowRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
+              </span>
+              <span className="mt-0.5 block text-xs text-gray-500">{l.detail}</span>
+            </span>
+          </Link>
+        ))}
+      </div>
+    </nav>
   );
 }
 

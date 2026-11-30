@@ -1,4 +1,4 @@
-import { useLocation, useParams, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Globe,
@@ -23,7 +23,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { formatCurrency } from '../lib/revenue-calculator';
 import AuditStatusBadge from '../components/ui/AuditStatusBadge';
 import { useEffect, useState } from 'react';
-import type { Audit, Client, Proposal } from '../lib/types';
+import type { Audit, Client, Document, Proposal } from '../lib/types';
+import { listDocumentsForEmails } from '../lib/documents-db';
 import { getClient, listAuditsByClient, updateClient } from '../lib/db';
 import { listProposalsByClient } from '../lib/proposals-db';
 import { deriveProposalStatus } from '../lib/proposal-status';
@@ -65,6 +66,7 @@ export default function ClientDetail() {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletingAudit, setDeletingAudit] = useState<Audit | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [clientDocuments, setClientDocuments] = useState<Document[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,6 +80,14 @@ export default function ClientDetail() {
         setClient(c);
         setClientAudits(a);
         setClientProposals(p);
+        // Documents have no client id: find them through the people this client
+        // is known by. Best effort; the page does not wait on it.
+        if (canAccessArea(user, 'documents')) {
+          const emails = [c?.email ?? '', ...p.flatMap(x => [x.recipient_email, x.recipient2_email])];
+          listDocumentsForEmails(emails)
+            .then(d => { if (!cancelled) setClientDocuments(d); })
+            .catch(() => { /* leave the section empty */ });
+        }
       } catch (e: unknown) {
         if (cancelled) return;
         setError(e instanceof Error ? e.message : 'Failed to load client');
@@ -615,6 +625,35 @@ export default function ClientDetail() {
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+
+            {canAccessArea(user, 'documents') && clientDocuments.length > 0 && (
+              <div className="bg-white rounded-xl card-shadow">
+                <div className="px-6 py-4 border-b border-gray-50 flex items-center justify-between">
+                  <h2 className="text-base font-semibold text-gray-900">Documents</h2>
+                  <span className="text-xs text-gray-400">Sent to this client&apos;s contacts</span>
+                </div>
+                <div className="divide-y divide-gray-50">
+                  {clientDocuments.map(doc => (
+                    <Link
+                      key={doc.id}
+                      to={`/documents/${doc.id}`}
+                      className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-gray-50/50 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">{doc.title || 'Untitled document'}</p>
+                        <p className="text-xs text-gray-500 mt-0.5 tabular-nums">
+                          DOC-{String(doc.document_number).padStart(4, '0')}
+                          {doc.recipient_name ? ` · ${doc.recipient_name}` : ''}
+                          {' · '}
+                          {new Date(doc.updated_at).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <StatusBadge status={doc.signed_at ? 'signed' : doc.status} />
+                    </Link>
+                  ))}
+                </div>
               </div>
             )}
           </div>

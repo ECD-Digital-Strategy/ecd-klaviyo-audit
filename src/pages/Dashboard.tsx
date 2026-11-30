@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ClipboardCheck,
   TrendingUp,
@@ -8,6 +8,7 @@ import {
   Plus,
   UserPlus,
   ArrowRight,
+  BellRing,
 } from 'lucide-react';
 import TopBar from '../components/layout/TopBar';
 import KPICard from '../components/ui/KPICard';
@@ -22,7 +23,9 @@ import { proposalValue } from '../lib/proposal-pricing';
 import { canAccessArea } from '../lib/access';
 import { useAuth } from '../contexts/AuthContext';
 import AuditStatusBadge from '../components/ui/AuditStatusBadge';
-import type { Audit, Client, Proposal } from '../lib/types';
+import type { Audit, Client, Document, Proposal } from '../lib/types';
+import { listDocuments } from '../lib/documents-db';
+import { attentionItems, type AttentionItem } from '../lib/attention';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -33,6 +36,8 @@ export default function Dashboard() {
   // without Proposals. Clients is always there, it is the one area everyone has.
   const showAudits = canAccessArea(user, 'audits');
   const showProposals = canAccessArea(user, 'proposals');
+  const showDocuments = canAccessArea(user, 'documents');
+  const [documents, setDocuments] = useState<Document[]>([]);
 
   const [clients, setClients] = useState<Client[]>([]);
   const [audits, setAudits] = useState<Audit[]>([]);
@@ -44,15 +49,18 @@ export default function Dashboard() {
     (async () => {
       try {
         // Blocked areas are not fetched at all rather than fetched and hidden.
-        const [c, a, p] = await Promise.all([
+        const [c, a, p, d] = await Promise.all([
           listClients(),
           showAudits ? listAudits() : Promise.resolve([] as Audit[]),
           showProposals ? listProposals() : Promise.resolve([] as Proposal[]),
+          // Only for the "Needs attention" list; a failure just leaves it out.
+          showDocuments ? listDocuments().catch(() => [] as Document[]) : Promise.resolve([] as Document[]),
         ]);
         if (cancelled) return;
         setClients(c);
         setAudits(a);
         setProposals(p);
+        setDocuments(d);
       } catch {
         // dashboard should still render even if lists fail
       } finally {
@@ -61,7 +69,9 @@ export default function Dashboard() {
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showAudits, showProposals]);
+  }, [showAudits, showProposals, showDocuments]);
+
+  const attention = useMemo(() => attentionItems({ proposals, documents }), [proposals, documents]);
 
   const clientById = useMemo(() => new Map(clients.map(c => [c.id, c])), [clients]);
 
@@ -128,6 +138,10 @@ export default function Dashboard() {
             </button>
           )}
         </div>
+
+        {!loading && (showProposals || showDocuments) && (
+          <NeedsAttention items={attention} />
+        )}
 
         {loading ? (
           <div className="space-y-6">
@@ -267,5 +281,59 @@ export default function Dashboard() {
         )}
       </div>
     </div>
+  );
+}
+
+/** Proposals and documents waiting on someone: the follow-ups that otherwise
+ * slip (a proposal sent a week ago and never opened, one about to expire, a
+ * contract nobody has signed). Rules in lib/attention.ts. */
+function NeedsAttention({ items }: { items: AttentionItem[] }) {
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? items : items.slice(0, 6);
+  return (
+    <section className="bg-white rounded-xl card-shadow" aria-labelledby="needs-attention">
+      <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
+        <h2 id="needs-attention" className="flex items-center gap-2 text-sm font-semibold text-gray-900">
+          <BellRing className="w-4 h-4 text-amber-500" aria-hidden />
+          Needs attention
+          {items.length > 0 && (
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">{items.length}</span>
+          )}
+        </h2>
+      </div>
+      {items.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-gray-500">
+          Nothing waiting. Proposals and documents show up here when they go a week without being opened or signed, or are about to expire.
+        </p>
+      ) : (
+        <ul className="divide-y divide-gray-50">
+          {shown.map(item => (
+            <li key={item.key}>
+              <Link to={item.href} className="flex items-center gap-3 px-5 py-3 hover:bg-gray-50/60 focus-visible:outline-none focus-visible:bg-gray-50">
+                {item.kind === 'proposal'
+                  ? <FileSignature className="w-4 h-4 shrink-0 text-gray-400" aria-hidden />
+                  : <FileText className="w-4 h-4 shrink-0 text-gray-400" aria-hidden />}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-gray-900">{item.title}</p>
+                  {item.who && <p className="truncate text-xs text-gray-500">{item.who}</p>}
+                </div>
+                <span className={`shrink-0 text-xs font-medium ${item.rank === 0 ? 'text-red-600' : 'text-amber-700'}`}>
+                  {item.reason}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {items.length > 6 && (
+        <button
+          type="button"
+          onClick={() => setShowAll(s => !s)}
+          className="w-full border-t border-gray-100 px-5 py-2.5 text-center text-xs font-medium text-brand-primary hover:bg-gray-50"
+        >
+          {showAll ? 'Show fewer' : `Show all ${items.length}`}
+        </button>
+      )}
+    </section>
   );
 }

@@ -16,6 +16,8 @@ const labels: Record<string, string> = {
   won: 'Won',
   lost: 'Lost',
   expired: 'Expired',
+  signed: 'Signed',
+  void: 'Void',
 };
 
 export default function StatusBadge({ status, size = 'sm' }: StatusBadgeProps) {

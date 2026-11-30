@@ -46,4 +46,7 @@ export const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
   won: { bg: 'bg-emerald-50', text: 'text-emerald-700' },
   lost: { bg: 'bg-red-50', text: 'text-red-700' },
   expired: { bg: 'bg-gray-100', text: 'text-gray-500' },
+  // Document statuses
+  signed: { bg: 'bg-emerald-50', text: 'text-emerald-700' },
+  void: { bg: 'bg-red-50', text: 'text-red-700' },
 };

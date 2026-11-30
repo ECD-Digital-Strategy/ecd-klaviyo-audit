@@ -580,3 +580,21 @@ export async function deleteDocumentTemplate(id: string): Promise<void> {
   const { error } = await supabase.from('document_templates').delete().eq('id', id);
   if (error) throw error;
 }
+
+/**
+ * Documents sent to any of these addresses, newest first. Documents carry no
+ * client id, so the client page finds a client's documents through the people
+ * it knows: the client's email and the recipients of its proposals.
+ */
+export async function listDocumentsForEmails(emails: string[]): Promise<Document[]> {
+  // As typed and lower-cased: the match is exact, and addresses get typed both ways.
+  const list = [...new Set(emails.flatMap(e => [e.trim(), e.trim().toLowerCase()]).filter(Boolean))];
+  if (list.length === 0) return [];
+  const { data, error } = await supabase
+    .from('documents')
+    .select('*')
+    .in('recipient_email', list)
+    .order('updated_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map(mapDocumentRow);
+}
