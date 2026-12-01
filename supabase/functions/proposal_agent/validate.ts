@@ -58,7 +58,28 @@ function isNegative(v: unknown): boolean {
 // ask_user validation is shared with the document assistant.
 export { validateQuestion } from "../_shared/ask-user.ts";
 
-function validateLineItem(item: any, label: string): string | null {
+/**
+ * The catalog link (2026-12-01): a line names a SERVICE CATALOG slug, or is custom (catalog_slug null) with a reason.
+ * Without a loaded catalog (slugs undefined) nothing is checked, so a catalog read failure never blocks a draft.
+ */
+function catalogError(item: any, label: string, slugs: Set<string> | undefined): string | null {
+  if (!slugs) return null;
+  if (isStr(item.catalog_slug) && !item.catalog_slug.trim()) item.catalog_slug = null;
+  if (item.catalog_slug != null) {
+    if (!isStr(item.catalog_slug) || !slugs.has(item.catalog_slug.trim())) {
+      return `${label}.catalog_slug "${String(item.catalog_slug)}" is not in the SERVICE CATALOG. Use one of its slugs exactly, or null with a custom_reason.`;
+    }
+    item.catalog_slug = item.catalog_slug.trim();
+    item.custom_reason = null;
+    return null;
+  }
+  if (!isStr(item.custom_reason) || !item.custom_reason.trim()) {
+    return `${label}: set catalog_slug to the SERVICE CATALOG service this line sells, or, only if none fits, leave it null and give custom_reason (one short line on why).`;
+  }
+  return null;
+}
+
+function validateLineItem(item: any, label: string, catalogSlugs?: Set<string>): string | null {
   if (!item || typeof item !== "object") return `${label} must be an object`;
   if (!isStr(item.name) || !item.name.trim()) return `${label}.name is required`;
   if (!isStr(item.description)) return `${label}.description must be a string`;
@@ -74,6 +95,8 @@ function validateLineItem(item: any, label: string): string | null {
   if (item.one_time_price == null && item.monthly_price == null) {
     return `${label} needs at least one of one_time_price or monthly_price`;
   }
+  const cErr = catalogError(item, label, catalogSlugs);
+  if (cErr) return cErr;
   // A line named "Optional ..." is always optional (never flipped back to false).
   if (impliesOptional(item.name)) item.optional = true;
   return null;
@@ -92,7 +115,7 @@ function validateDiscount(d: any): string | null {
   return null;
 }
 
-export function validateDraft(input: any): ValidationResult<any> {
+export function validateDraft(input: any, ctx: { catalogSlugs?: Set<string> } = {}): ValidationResult<any> {
   if (!input || typeof input !== "object") return { ok: false, error: "propose_draft input must be an object" };
   if (!isStr(input.title) || !input.title.trim()) return { ok: false, error: "title is required" };
   if (!isStr(input.summary) || !input.summary.trim()) return { ok: false, error: "summary is required" };
@@ -109,7 +132,7 @@ export function validateDraft(input: any): ValidationResult<any> {
     return { ok: false, error: "line_items must be a non-empty array" };
   }
   for (let i = 0; i < input.line_items.length; i++) {
-    const err = validateLineItem(input.line_items[i], `line_items[${i}]`);
+    const err = validateLineItem(input.line_items[i], `line_items[${i}]`, ctx.catalogSlugs);
     if (err) return { ok: false, error: err };
   }
   const dErr = validateDiscount(input.discount);
@@ -158,6 +181,8 @@ export function validateEditSet(
     contractSlugs: Set<string>;
     /** Blocks sent cut short (truncated: true in the snapshot): their content must not be replaced. */
     truncatedBlockKeys?: Set<string>;
+    /** SERVICE CATALOG slugs (2026-12-01); undefined skips the catalog check. */
+    catalogSlugs?: Set<string>;
   },
 ): ValidationResult<any> {
   if (!input || typeof input !== "object") return { ok: false, error: "propose_edits input must be an object" };
@@ -216,7 +241,7 @@ export function validateEditSet(
         }
         break;
       case "add_line_item": {
-        const err = validateLineItem(o.item, `${label}.item`);
+        const err = validateLineItem(o.item, `${label}.item`, ctx.catalogSlugs);
         if (err) return { ok: false, error: err };
         break;
       }
@@ -235,6 +260,11 @@ export function validateEditSet(
         }
         if (o.patch.optional != null && typeof o.patch.optional !== "boolean") {
           return { ok: false, error: `${label}: optional must be true or false` };
+        }
+        // A changed catalog link: a real slug, or null with a reason.
+        if ("catalog_slug" in o.patch) {
+          const cErr = catalogError(o.patch, `${label}.patch`, ctx.catalogSlugs);
+          if (cErr) return { ok: false, error: cErr };
         }
         // Renamed to "Optional ...": the line becomes optional.
         if (isStr(o.patch.name) && impliesOptional(o.patch.name)) o.patch.optional = true;

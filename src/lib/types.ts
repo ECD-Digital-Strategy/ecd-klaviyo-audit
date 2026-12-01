@@ -503,6 +503,14 @@ export interface ProposalLineItem {
    * and the monthly money. The account still comes from the family. */
   xero_item_one_time?: string | null;
   xero_item_monthly?: string | null;
+  /** Catalog link (2026-12-01, Zak's line item matching). catalog_item_key = the Hub catalog item
+   * (capacity.offers key) once that catalog exists; template_version_id = the Chronos template version the
+   * line was priced on; option_key = e.g. a paid-ads ad-spend band; custom_reason = why the line matches
+   * no catalog item (null on catalog lines). template_slug links to this tool's own catalog meanwhile. */
+  catalog_item_key?: string | null;
+  template_version_id?: string | null;
+  option_key?: string | null;
+  custom_reason?: string | null;
   /** Optional line (2026-10-30): the client chooses whether to add it when signing,
    * and it counts in no total until they do. */
   optional?: boolean;

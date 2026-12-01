@@ -16,8 +16,17 @@ const LINE_ITEM_SCHEMA = {
       description:
         "true for an add-on the client may choose to take when signing (it counts in no total until they tick it). Mark such a line optional: true; never name a line 'Optional: ...' instead. Leave false or omit for regular lines.",
     },
+    catalog_slug: {
+      type: ["string", "null"],
+      description:
+        "The SERVICE CATALOG slug this line sells (you may rename the line for the client; the slug keeps the link). null only when no catalog service fits, and then custom_reason is required.",
+    },
+    custom_reason: {
+      type: ["string", "null"],
+      description: "Only when catalog_slug is null: one short line on why no catalog service fits, e.g. \"one-off holiday video production, not in the catalog\".",
+    },
   },
-  required: ["name", "description", "content", "one_time_price", "monthly_price"],
+  required: ["name", "description", "content", "one_time_price", "monthly_price", "catalog_slug"],
 } as const;
 
 const DISCOUNT_SCHEMA = {

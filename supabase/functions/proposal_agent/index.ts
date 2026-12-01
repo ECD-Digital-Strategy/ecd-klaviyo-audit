@@ -1,3 +1,4 @@
+import { catalogPrompt, readServiceCatalog, type CatalogService } from "./catalog.ts";
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { assertServiceRoleClient, requireStaffUserId } from "../_shared/auth.ts";
 import { hubStaffUserId } from "../_shared/hub-caller.ts";
@@ -195,12 +196,15 @@ serve(async (req) => {
     // Memory: live client dossier (structured data), the durable learned memory
     // for this client, and the house voice profile. All best-effort.
     const memoryScopeKey = clientId ? `proposal:client:${clientId}` : null;
-    const [voiceProfile, dossier, clientMemory, knowledge] = await Promise.all([
+    const [voiceProfile, dossier, clientMemory, knowledge, catalog] = await Promise.all([
       readVoiceProfile(sb, "proposal_settings").catch(() => ""),
       clientId ? buildClientDossier(sb, clientId).catch(() => null) : Promise.resolve(null),
       readMemory(sb, memoryScopeKey).catch(() => ""),
       readKnowledge(sb).catch(() => ""),
+      // The service catalog every line picks from (2026-12-01). Unreadable: no catalog rules and no catalog check.
+      readServiceCatalog(sb).catch(() => null as CatalogService[] | null),
     ]);
+    const catalogSlugs = catalog && catalog.length ? new Set(catalog.map((c) => c.slug)) : undefined;
 
     const system = buildSystemPrompt({
       mode,
@@ -211,6 +215,7 @@ serve(async (req) => {
       dossier,
       memory: clientMemory,
       knowledge,
+      serviceCatalog: catalog ? catalogPrompt(catalog) : null,
     });
     const tools = AGENT_TOOLS.filter((t) => {
       if (t.name === "get_clients") return mode === "draft" && !clientId;
@@ -407,12 +412,13 @@ serve(async (req) => {
       if (turn.name === "ask_user") {
         validation = validateQuestion(turn.input);
       } else if (turn.name === "propose_draft") {
-        validation = validateDraft(turn.input);
+        validation = validateDraft(turn.input, { catalogSlugs });
       } else {
         validation = validateEditSet(turn.input, {
           blockKeys: new Set((snapshot?.proposal.content_blocks ?? []).map((b) => b.key)),
           itemIds: new Set((snapshot?.line_items ?? []).map((li) => li.id)),
           contractSlugs: new Set(contracts.map((c) => c.slug)),
+          catalogSlugs,
           truncatedBlockKeys: new Set(
             (snapshot?.proposal.content_blocks ?? []).filter((b) => b.truncated).map((b) => b.key),
           ),

@@ -13,12 +13,14 @@ import {
   updateProposalLineItem,
 } from './proposals-db';
 import { toggleContractSelection } from './contract-snapshot';
+import { listRevenueOpportunityTemplates } from './db';
 import { impliesOptional } from './line-optional';
 import { MSA_ON_FILE_SLUG, MSA_SLUG } from './msa-on-file';
 import { listStaffSigners, resolveSigner } from './staff-signers';
 import { resolveSignatureImage } from './signature-image';
 import type {
   Proposal,
+  RevenueOpportunityTemplate,
   ProposalAgentAttachment,
   ProposalBlock,
   ProposalDiscountAppliesTo,
@@ -48,6 +50,9 @@ export type AgentDraftLineItem = {
   monthly_label: string | null;
   /** An add-on the client may choose to take when signing (counts in no total until they do). */
   optional?: boolean;
+  /** The SERVICE CATALOG slug the line sells (2026-12-01), or null for a custom line with custom_reason. */
+  catalog_slug?: string | null;
+  custom_reason?: string | null;
 };
 
 export type AgentDiscount = {
@@ -202,6 +207,8 @@ export function buildSnapshot(proposal: Proposal, lineItems: ProposalLineItem[])
       monthly_label: li.monthly_label,
       display_order: li.display_order,
       optional: Boolean(li.optional),
+      catalog_slug: li.template_slug ?? null,
+      custom_reason: li.custom_reason ?? null,
     })),
   };
 }
@@ -217,6 +224,44 @@ function assertNoNegativePrices(items: Array<Partial<Pick<AgentDraftLineItem, 'n
 
 /** Fields a draft does not carry but the existing line does: optional, Xero coding, template provenance, image.
  * Matched on the line name (case-insensitive), since a draft restates the lines without ids. */
+/** The service catalog, by slug, for linking AI-written lines (2026-12-01). Empty when it can't be read. */
+async function catalogBySlug(): Promise<Map<string, RevenueOpportunityTemplate>> {
+  try {
+    const rows = await listRevenueOpportunityTemplates({ activeOnly: true });
+    return new Map(rows.map(r => [r.slug, r]));
+  } catch {
+    return new Map();
+  }
+}
+
+/**
+ * What an AI-written line carries from its catalog link (2026-12-01): the slug, and the catalog's Xero coding so
+ * the invoice never has to guess; or, for a custom line, why it matches nothing. A slug the catalog doesn't know
+ * (it was edited meanwhile) links nothing rather than a broken link.
+ */
+export function catalogLineFields(
+  item: Pick<AgentDraftLineItem, 'catalog_slug' | 'custom_reason' | 'one_time_price' | 'monthly_price'>,
+  catalog: Map<string, RevenueOpportunityTemplate>,
+): Partial<ProposalLineItem> {
+  const tpl = item.catalog_slug ? catalog.get(item.catalog_slug) : undefined;
+  if (!tpl) {
+    const reason = typeof item.custom_reason === 'string' ? sanitizeCopy(item.custom_reason).trim() : '';
+    return { template_slug: null, custom_reason: reason || null };
+  }
+  return {
+    template_slug: tpl.slug,
+    custom_reason: null,
+    ...(tpl.xero_service_key ? { xero_service_key: tpl.xero_service_key } : {}),
+    ...(tpl.xero_item_one_time && item.one_time_price != null ? { xero_item_one_time: tpl.xero_item_one_time } : {}),
+    ...(tpl.xero_item_monthly && item.monthly_price != null ? { xero_item_monthly: tpl.xero_item_monthly } : {}),
+  };
+}
+
+/** Only the fields a person actually set: a kept line's own coding wins over the catalog's. */
+function setFields(fields: Partial<ProposalLineItem>): Partial<ProposalLineItem> {
+  return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null && v !== undefined)) as Partial<ProposalLineItem>;
+}
+
 function carriedLineFields(existing: ProposalLineItem[], name: string): Partial<ProposalLineItem> {
   const match = existing.find(li => li.name.trim().toLowerCase() === name.trim().toLowerCase());
   if (!match) return {};
@@ -334,10 +379,12 @@ export async function applyDraftAsNewProposal(
     { aiAssisted: true, signerHint: draft.agency_signer ?? null },
   );
 
+  const catalog = await catalogBySlug();
   await createProposalLineItems(
     draft.line_items.map((item, i) => ({
       proposal_id: proposal.id,
       template_slug: null,
+      ...catalogLineFields(item, catalog),
       name: sanitizeCopy(item.name),
       description: sanitizeCopy(item.description),
       content: sanitizeCopy(item.content),
@@ -437,6 +484,7 @@ export async function applyDraftToProposal(
   // A line the draft keeps (same name) keeps what the draft cannot carry: its
   // optional flag, Xero coding and template provenance. The draft's own optional
   // flag wins when it sets one.
+  const catalog = await catalogBySlug();
   const nextItems = await createProposalLineItems(
     draft.line_items.map((item, i) => {
       const carried = carriedLineFields(lineItems, item.name);
@@ -444,7 +492,8 @@ export async function applyDraftToProposal(
         proposal_id: proposal.id,
         template_slug: null,
         image_url: null,
-        ...carried,
+        ...catalogLineFields(item, catalog),
+        ...setFields(carried),
         name: sanitizeCopy(item.name),
         description: sanitizeCopy(item.description),
         content: sanitizeCopy(item.content),
@@ -657,6 +706,16 @@ export async function applyEditSet(
     if ('monthly_label' in patch) {
       clean.monthly_label = patch.monthly_label ? sanitizeCopy(patch.monthly_label) : null;
     }
+    // A changed catalog link: the new slug and its Xero coding, or custom with a reason.
+    if ('catalog_slug' in patch) {
+      const current = nextItems.find(li => li.id === itemId);
+      Object.assign(clean, catalogLineFields({
+        catalog_slug: patch.catalog_slug ?? null,
+        custom_reason: patch.custom_reason ?? null,
+        one_time_price: 'one_time_price' in patch ? patch.one_time_price ?? null : current?.one_time_price ?? null,
+        monthly_price: 'monthly_price' in patch ? patch.monthly_price ?? null : current?.monthly_price ?? null,
+      }, await catalogBySlug()));
+    }
     if (Object.keys(clean).length === 0) continue;
     const updated = await updateProposalLineItem(itemId, clean);
     nextItems = nextItems.map(li => (li.id === itemId ? updated : li));
@@ -669,10 +728,12 @@ export async function applyEditSet(
 
   if (itemInserts.length > 0) {
     const maxOrder = nextItems.reduce((max, li) => Math.max(max, li.display_order), 0);
+    const catalog = await catalogBySlug();
     const created = await createProposalLineItems(
       itemInserts.map((item, i) => ({
         proposal_id: proposal.id,
         template_slug: null,
+        ...catalogLineFields(item, catalog),
         name: sanitizeCopy(item.name),
         description: sanitizeCopy(item.description),
         content: sanitizeCopy(item.content),

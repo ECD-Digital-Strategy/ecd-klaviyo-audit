@@ -24,6 +24,9 @@ export type AgentSnapshot = {
     monthly_label: string | null;
     display_order: number;
     optional?: boolean;
+    /** SERVICE CATALOG slug the line sells, or null for a custom line (2026-12-01). */
+    catalog_slug?: string | null;
+    custom_reason?: string | null;
   }>;
 } | null;
 
@@ -49,7 +52,7 @@ PROPOSAL STRUCTURE (for propose_draft):
 CRITICAL, MATCH THE PROPOSAL TO THE SOURCE MATERIAL:
 - Build the proposal around what the source document or the user actually describes. Read the document carefully and identify the real project first. It might be a website design or rebuild, a Shopify or other platform build, a migration, email and lifecycle marketing, a support or automation project, or something else entirely.
 - Do NOT force the engagement into email or Klaviyo work. Klaviyo and lifecycle email are only ONE of the services ECD offers. If the document is about a website rebuild, propose a website rebuild. Only include email, Klaviyo, or a support agent if the source material genuinely calls for it.
-- The proposal_templates catalog is a small optional reference, not a menu you must choose from. If nothing in the catalog fits the project, ignore it and write line items that match the actual scope. Never reframe the project to fit a template.
+- The proposal_templates (get_templates) are a small optional reference for structure, not a menu you must choose from. If none fits the project, ignore them and write line items that match the actual scope. Never reframe the project to fit a template. This is separate from the SERVICE CATALOG: every line still sets catalog_slug, or is custom with a reason.
 - If you are unsure what the core deliverable is, ask_user before drafting rather than guessing.`;
 
 const EDIT_RULES = `
@@ -87,6 +90,8 @@ export function buildSystemPrompt(args: {
   memory?: string | null;
   /** Agency Knowledge from Proposal settings (_shared/proposal-knowledge.ts), already formatted. */
   knowledge?: string | null;
+  /** The service catalog block (catalog.ts catalogPrompt), already formatted. */
+  serviceCatalog?: string | null;
 }): string {
   const parts: string[] = [];
   parts.push(
@@ -101,6 +106,7 @@ export function buildSystemPrompt(args: {
   parts.push(BEHAVIOR_RULES);
   parts.push(DRAFT_RULES);
   if (args.mode === "edit") parts.push(EDIT_RULES);
+  if (args.serviceCatalog && args.serviceCatalog.trim()) parts.push(args.serviceCatalog.trim());
   if (args.knowledge && args.knowledge.trim()) parts.push(args.knowledge.trim());
 
   parts.push(
