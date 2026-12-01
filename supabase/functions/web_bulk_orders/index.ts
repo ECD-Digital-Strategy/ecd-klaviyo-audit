@@ -7,8 +7,7 @@
 // requeues pending screenshot rows.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { isServiceRoleAuthorization, requireStaffUserId } from "../_shared/auth.ts";
-import { decryptString } from "../_shared/crypto.ts";
-import { normalizeShopDomain, exchangeClientCredentials } from "../_shared/shopify-api.ts";
+import { shopifyAccessFor } from "../_shared/client-credentials.ts";
 import {
   BULK_WINDOW_DAYS,
   cancelBulk,
@@ -43,31 +42,12 @@ function serviceClient() {
   });
 }
 
-/** The store credentials, resolved the same way the snapshot fetcher does. */
+/** The store credentials, resolved the same way the snapshot fetcher does (client-credentials.ts): ECD Connectors for
+ * a linked client, else the stored connection. granted is the token's scopes. */
 async function resolveShop(sb: ReturnType<typeof serviceClient>, clientId: string) {
-  const { data: conn } = await sb
-    .from("shopify_connections")
-    .select("shop_domain, auth_method, app_client_id, scopes")
-    .eq("client_id", clientId)
-    .maybeSingle();
-  const { data: sec } = await sb
-    .from("client_secrets")
-    .select("shopify_admin_token_ciphertext, shopify_admin_token_iv")
-    .eq("client_id", clientId)
-    .maybeSingle();
-
-  const shopDomain = normalizeShopDomain(conn?.shop_domain ?? "");
-  if (!shopDomain || !sec?.shopify_admin_token_ciphertext || !sec?.shopify_admin_token_iv) return null;
-
-  const stored = await decryptString(sec.shopify_admin_token_ciphertext, sec.shopify_admin_token_iv);
-  let token = stored;
-  if (conn?.auth_method === "client_credentials" && conn.app_client_id) {
-    const grant = await exchangeClientCredentials(shopDomain, String(conn.app_client_id), stored);
-    if (!grant.ok) return null;
-    token = grant.token;
-  }
-  const granted = ((conn?.scopes as { granted?: unknown } | null)?.granted ?? []) as string[];
-  return { shopDomain, token, granted: Array.isArray(granted) ? granted : [] };
+  const access = await shopifyAccessFor(sb, clientId);
+  if (!access.ok) return null;
+  return { shopDomain: access.domain, token: access.token, granted: access.scopes };
 }
 
 Deno.serve(async (req) => {

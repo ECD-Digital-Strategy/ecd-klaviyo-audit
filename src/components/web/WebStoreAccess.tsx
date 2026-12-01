@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Copy, ExternalLink, Info, Loader2, RefreshCw, Store } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { ECD_CONNECTORS_URL } from '../../lib/connectors';
 import HoverTooltip from '../ui/HoverTooltip';
 import BrandedCheckbox from '../ui/BrandedCheckbox';
 
@@ -12,8 +13,6 @@ import BrandedCheckbox from '../ui/BrandedCheckbox';
  * there is no connection it offers the two real routes rather than a dead end,
  * and lets the audit go ahead without one on an explicit decision.
  */
-
-const PROMO_APP_URL = 'https://promo.ecdigitalstrategy.com';
 
 /** The redirect Shopify sends the merchant back to. Registered on the app itself,
  *  so it has to be exactly this and it is the same for every client. */
@@ -125,7 +124,7 @@ type CheckState =
   | { status: 'idle' }
   | { status: 'checking' }
   | { status: 'connected'; shopName: string; shopDomain: string; warnings: string[] }
-  /** Reachable through the promo calendar app, but not linked to this client yet. */
+  /** Held in ECD Connectors for the brand on this website, but not linked to this client yet. */
   | { status: 'promo_found'; shopName: string }
   | { status: 'none'; message: string };
 
@@ -192,11 +191,11 @@ export default function WebStoreAccess({
     }
   }, []);
 
-  /** Is this store connected in the promo calendar? Returns the shop name if so.
+  /** Does ECD Connectors hold a store for the one brand on this website? Returns the shop name if so.
    *  Needs no client record, so it is safe to run on a bare check. */
   const probePromo = useCallback(async (): Promise<string | null> => {
     const domain = shopDomain.trim();
-    if (!domain) return null;
+    if (!websiteUrl.trim()) return null;
     try {
       const { data } = await supabase.functions.invoke<{
         ok?: boolean;
@@ -212,10 +211,10 @@ export default function WebStoreAccess({
 
   const runCheck = useCallback(async (id: string) => {
     if (!id) {
-      // No client record yet, so nothing can be saved against one. The promo
-      // calendar is still worth asking: a prospect may already be connected there
-      // from other work, and answering "no store" without checking would send
-      // someone off to set up an app they do not need.
+      // No client record yet, so nothing can be saved against one. ECD
+      // Connectors is still worth asking: the company may already be connected
+      // there, and answering "no store" without checking would send someone off
+      // to set up an app they do not need.
       onConnectedChange(false);
       setCheck({ status: 'checking' });
       const promo = await probePromo();
@@ -235,8 +234,8 @@ export default function WebStoreAccess({
 
       if (error || !data?.ok) {
         onConnectedChange(false);
-        // Before calling it a dead end: is this store already connected in the
-        // promo calendar? If so it only needs linking, not setting up.
+        // Before calling it a dead end: does ECD Connectors already hold this
+        // store? If so it only needs linking, not setting up.
         const promo = await probePromo();
         if (promo) {
           setCheck({ status: 'promo_found', shopName: promo });
@@ -310,7 +309,7 @@ export default function WebStoreAccess({
         { body: { client_id: id, shop_domain: shopDomain.trim(), use_installed_app: true, website_url: websiteUrl } },
       );
       if (error || !data?.ok) {
-        setStartError(data?.error?.message || 'Could not link the promo calendar connection.');
+        setStartError(data?.error?.message || 'Could not link the ECD Connectors store.');
         return;
       }
       checkedFor.current = null;
@@ -494,8 +493,8 @@ export default function WebStoreAccess({
           <div className="flex items-start gap-2.5 rounded-lg border border-brand-primary/20 bg-brand-primary/[0.04] px-4 py-3">
             <Store className="mt-0.5 h-4 w-4 shrink-0 text-brand-primary" />
             <div className="min-w-0 text-sm text-gray-700">
-              <span className="font-medium text-gray-900">{check.shopName} is already connected in the promo calendar.</span>{' '}
-              Link it to this client and the audit can read the store.
+              <span className="font-medium text-gray-900">{check.shopName} is already connected in ECD Connectors.</span>{' '}
+              Link this client to its ECD Connectors brand and the audit reads the store from there.
             </div>
           </div>
           {startError && <p className="text-sm text-red-600">{startError}</p>}
@@ -560,18 +559,18 @@ export default function WebStoreAccess({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-gray-200 p-4">
               <p className="text-xs font-bold uppercase tracking-wide text-gray-400">Option 1</p>
-              <p className="mt-1 text-sm font-semibold text-gray-900">Connect in the promo calendar</p>
+              <p className="mt-1 text-sm font-semibold text-gray-900">Connect in ECD Connectors</p>
               <p className="mt-1.5 text-xs leading-relaxed text-gray-600">
                 Best for an existing client. Connect the store there once and every ECD tool can read it, including this
                 one. Come back and hit Re-check.
               </p>
               <a
-                href={PROMO_APP_URL}
+                href={ECD_CONNECTORS_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-brand-primary hover:underline"
               >
-                Open the promo calendar
+                Open ECD Connectors
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </div>
@@ -580,8 +579,7 @@ export default function WebStoreAccess({
               <p className="text-xs font-bold uppercase tracking-wide text-gray-400">Option 2</p>
               <p className="mt-1 text-sm font-semibold text-gray-900">Connect here</p>
               <p className="mt-1.5 text-xs leading-relaxed text-gray-600">
-                Best for a prospect you do not want in the promo calendar yet. Installs its own app on their store,
-                just for the audit.
+                Best for a prospect not in ECD Connectors. Installs its own app on their store, just for the audit.
               </p>
               <button
                 type="button"

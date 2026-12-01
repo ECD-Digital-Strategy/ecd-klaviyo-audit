@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
-import { normalizeShopDomain, shopifyRest, mapShopifyErrorCode, exchangeClientCredentials, fetchInstalledAppToken, SHOPIFY_API_VERSION } from "../_shared/shopify-api.ts";
+import { normalizeShopDomain, shopifyRest, mapShopifyErrorCode, exchangeClientCredentials, SHOPIFY_API_VERSION } from "../_shared/shopify-api.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { decryptString } from "../_shared/crypto.ts";
+import { connectorsStoreFor, shopifyAccessFor } from "../_shared/client-credentials.ts";
 import { requireStaffUserId } from "../_shared/auth.ts";
 
 /** The scopes the audit reads, and what goes missing without each one. Checked on
@@ -14,41 +14,29 @@ const SCOPE_NEEDS: Array<{ scope: string; loses: string }> = [
   { scope: "read_all_orders", loses: "any window longer than 60 days" },
 ];
 
-/** Read the token this client already has stored, so a saved connection can be
- * verified rather than assumed. A stored token that has been revoked looks
- * identical to a working one until something asks Shopify. */
+/** The token this client reads its store with (client-credentials.ts: ECD Connectors for a linked client, else the
+ * stored connection), so a saved connection can be verified rather than assumed. A stored token that has been revoked
+ * looks identical to a working one until something asks Shopify. */
 async function tokenForSavedConnection(
   clientRecordId: string,
-): Promise<{ ok: true; shopDomain: string; token: string } | { ok: false; reason: string }> {
+): Promise<
+  | { ok: true; shopDomain: string; token: string; source: "connectors" | "stored"; markConnected: () => Promise<unknown> }
+  | { ok: false; reason: string; message?: string }
+> {
   const url = Deno.env.get("SUPABASE_URL") ?? "";
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   if (!url || !key) return { ok: false, reason: "service_role_missing" };
   const sb = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-
-  const { data: conn } = await sb
-    .from("shopify_connections")
-    .select("shop_domain, auth_method, app_client_id")
-    .eq("client_id", clientRecordId)
-    .maybeSingle();
-  const { data: sec } = await sb
-    .from("client_secrets")
-    .select("shopify_admin_token_ciphertext, shopify_admin_token_iv")
-    .eq("client_id", clientRecordId)
-    .maybeSingle();
-
-  const shopDomain = normalizeShopDomain(conn?.shop_domain ?? "");
-  if (!shopDomain || !sec?.shopify_admin_token_ciphertext || !sec?.shopify_admin_token_iv) {
-    return { ok: false, reason: "no_connection" };
+  const access = await shopifyAccessFor(sb, clientRecordId);
+  if (!access.ok) {
+    return {
+      ok: false,
+      reason: access.reason === "no_connection" ? "no_connection" : access.reason === "connectors" ? "connectors_error" : "exchange_failed",
+      message: access.message,
+    };
   }
-  const stored = await decryptString(sec.shopify_admin_token_ciphertext, sec.shopify_admin_token_iv);
-  // Same distinction the fetchers make: only client_credentials stores a secret
-  // that has to be exchanged; everything else stores a usable token.
-  if (conn?.auth_method === "client_credentials" && conn.app_client_id) {
-    const grant = await exchangeClientCredentials(shopDomain, String(conn.app_client_id), stored);
-    if (!grant.ok) return { ok: false, reason: "exchange_failed" };
-    return { ok: true, shopDomain, token: grant.token };
-  }
-  return { ok: true, shopDomain, token: stored };
+  const markConnected = async () => await sb.from("clients").update({ shopify_connected: true }).eq("id", clientRecordId);
+  return { ok: true, shopDomain: access.domain, token: access.token, source: access.source, markConnected };
 }
 
 const corsHeaders: Record<string, string> = {
@@ -162,31 +150,43 @@ serve(async (req) => {
             code: saved.reason,
             message: saved.reason === "no_connection"
               ? "This client has no Shopify connection saved yet."
+              : saved.reason === "connectors_error" && saved.message
+              ? saved.message
               : "The saved Shopify connection could not be used. It may have been uninstalled or revoked.",
           },
         }, { status: 200 });
       }
-      return await report(saved.shopDomain, saved.token);
+      const res = await report(saved.shopDomain, saved.token);
+      // A store read through ECD Connectors keeps the list badges and gates that read the flag working.
+      const answered = saved.source === "connectors" ? await res.clone().json().catch(() => null) : null;
+      if (answered?.ok === true) {
+        await saved.markConnected();
+      }
+      return res;
+    }
+
+    // Preferred: the store ECD Connectors holds for the one brand on this
+    // website (useInstalledApp). Its store knows its own domain, and nothing is
+    // stored here.
+    if (useInstalledApp) {
+      const store = await connectorsStoreFor(null, websiteUrl);
+      if (!store.ok) {
+        return json({
+          ok: false,
+          apiVersion: SHOPIFY_API_VERSION,
+          error: { code: "not_installed", message: store.message },
+        }, { status: 200 });
+      }
+      return await report(store.domain, store.token);
     }
 
     const shopDomain = normalizeShopDomain(rawDomain ?? "");
     if (!shopDomain) return json({ error: "Enter a valid *.myshopify.com store domain" }, { status: 400 });
 
-    // Resolve an access token. Preferred: reuse the offline token from the app
-    // already installed on the store (installed_app). Otherwise a Dev Dashboard
-    // client_credentials grant, or a pasted legacy admin token.
+    // Otherwise a Dev Dashboard client_credentials grant, or a pasted legacy
+    // admin token.
     let accessTokenResolved = "";
-    if (useInstalledApp) {
-      const token = await fetchInstalledAppToken(shopDomain, websiteUrl);
-      if (!token) {
-        return json({
-          ok: false,
-          apiVersion: SHOPIFY_API_VERSION,
-          error: { code: "not_installed", message: `No token found for ${shopDomain} in the promo calendar app. Connect this store there first, then retry.` },
-        }, { status: 200 });
-      }
-      accessTokenResolved = token;
-    } else if (clientId && clientSecret) {
+    if (clientId && clientSecret) {
       const grant = await exchangeClientCredentials(shopDomain, clientId.trim(), clientSecret.trim());
       if (!grant.ok) {
         const sameOrgHint =

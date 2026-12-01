@@ -2,8 +2,8 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { fetchSessions } from "../_shared/shopify-sessions.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { hasCronSecret, isServiceRoleAuthorization, requireStaffUserId } from "../_shared/auth.ts";
-import { decryptString } from "../_shared/crypto.ts";
-import { normalizeShopDomain, shopifyRest, shopifyGraphql, mapShopifyErrorCode, exchangeClientCredentials } from "../_shared/shopify-api.ts";
+import { shopifyAccessFor } from "../_shared/client-credentials.ts";
+import { shopifyRest, shopifyGraphql, mapShopifyErrorCode } from "../_shared/shopify-api.ts";
 import {
   BULK_WINDOW_DAYS, currentBulk, ingestBulkOrders, pollBulk, startBulkOrders, type BulkOrderRow } from "../_shared/shopify-bulk.ts";
 import { computeRepeat, repeatHistory, repeatRate } from "../_shared/repeat-rate.ts";
@@ -776,36 +776,16 @@ serve(async (req) => {
 
     const sb = assertServiceClient();
 
-    const { data: conn, error: connErr } = await sb
-      .from("shopify_connections")
-      .select("shop_domain, api_version, auth_method, app_client_id")
-      .eq("client_id", clientId)
-      .maybeSingle();
-    if (connErr) throw connErr;
-
-    const { data: sec, error: secErr } = await sb
-      .from("client_secrets")
-      .select("shopify_admin_token_ciphertext, shopify_admin_token_iv")
-      .eq("client_id", clientId)
-      .maybeSingle();
-    if (secErr) throw secErr;
-
-    const shopDomain = normalizeShopDomain(conn?.shop_domain ?? "");
-    if (!shopDomain || !sec?.shopify_admin_token_ciphertext || !sec?.shopify_admin_token_iv) {
-      return json({ ok: true, skipped: "no_connection", correlationId }, { status: 200 });
+    // The store and token: from ECD Connectors for a linked client, else the stored connection
+    // (client-credentials.ts). A client_credentials connection is exchanged for a fresh short-lived token there.
+    const access = await shopifyAccessFor(sb, clientId);
+    if (!access.ok) {
+      if (access.reason === "no_connection") return json({ ok: true, skipped: "no_connection", correlationId }, { status: 200 });
+      const code = access.reason === "exchange_failed" ? "token_exchange_failed" : access.reason === "connectors" ? "connectors_error" : "connection_unreadable";
+      return json({ ok: false, error: { code, message: access.message, status: access.status }, correlationId }, { status: 200 });
     }
-    const storedSecret = await decryptString(sec.shopify_admin_token_ciphertext, sec.shopify_admin_token_iv);
-    // For client_credentials connections the stored secret is the app client
-    // secret; exchange it for a fresh short-lived token. Legacy connections
-    // stored the admin token directly.
-    let token = storedSecret;
-    if (conn?.auth_method === "client_credentials") {
-      const grant = await exchangeClientCredentials(shopDomain, conn.app_client_id ?? "", storedSecret);
-      if (!grant.ok) {
-        return json({ ok: false, error: { code: "token_exchange_failed", message: `Shopify token exchange failed (${grant.status}): ${grant.error}`, status: grant.status }, correlationId }, { status: 200 });
-      }
-      token = grant.token;
-    }
+    const shopDomain = access.domain;
+    const token = access.token;
 
     const now = new Date().toISOString();
     const results: Record<string, unknown> = {};
@@ -836,6 +816,10 @@ serve(async (req) => {
         hasAllOrders = granted.includes("read_all_orders");
       }
     } catch { /* non-fatal */ }
+    // ECD Connectors says which scopes its token carries, when the store would not.
+    if (hasAllOrders === null && access.source === "connectors" && access.scopes.length > 0) {
+      hasAllOrders = access.scopes.includes("read_all_orders");
+    }
 
     // Stage 1: shop info
     let storeUrlBase: string | null = null;
@@ -904,6 +888,11 @@ serve(async (req) => {
     }
 
     await sb.from("shopify_connections").update({ last_verified_at: now, updated_at: now }).eq("client_id", clientId);
+    // A store read through ECD Connectors keeps the list badges and gates that read the flag working.
+    if (access.source === "connectors" && shopRes.ok) {
+      await sb.from("clients").update({ shopify_connected: true }).eq("id", clientId);
+    }
+    results.source = access.source;
 
     return json({ ok: true, correlationId, results }, { status: 200 });
   } catch (e) {

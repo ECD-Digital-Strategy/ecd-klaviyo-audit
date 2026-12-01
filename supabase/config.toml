@@ -44,3 +44,6 @@ verify_jwt = false
 
 [functions.outreach_send]
 verify_jwt = false
+
+[functions.connectors_client]
+verify_jwt = false

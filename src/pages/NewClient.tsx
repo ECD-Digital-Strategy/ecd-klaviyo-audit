@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Save } from 'lucide-react';
 import TopBar from '../components/layout/TopBar';
@@ -12,6 +12,7 @@ import { createClient, ensureClientCreator, findClientByCompanyName, updateClien
 import { validateClientField, validateClientForm, type ClientFormErrors, type ClientFormFields } from '../lib/client-form';
 
 import { supabase } from '../lib/supabase';
+import { linkConnectorsBrand, matchConnectorsBrand, type ConnectorsBrand } from '../lib/connectors';
 
 type NewClientProps = { asModal?: boolean };
 
@@ -36,6 +37,10 @@ export default function NewClient({ asModal }: NewClientProps) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
+  // The ECD Connectors brand on this website, if exactly one. Its Klaviyo comes from ECD Connectors, so no key is
+  // pasted for it; the new client is linked to it on save.
+  const [brandMatch, setBrandMatch] = useState<ConnectorsBrand | null>(null);
+  const matchedFor = useRef('');
 
   // Anything typed: closing the popup now asks before throwing it away.
   const dirty = !saved && Object.values(form).some(v => v.trim() !== '');
@@ -48,6 +53,24 @@ export default function NewClient({ asModal }: NewClientProps) {
     if (field in errors) {
       setErrors(prev => ({ ...prev, [field]: validateClientField(field as keyof ClientFormFields, value) }));
     }
+  };
+
+  /** Look the website up in ECD Connectors when they leave the field. Best effort: no answer keeps the key field. */
+  const lookUpBrand = (website: string) => {
+    const url = website.trim();
+    if (url === matchedFor.current) return;
+    matchedFor.current = url;
+    if (!url) {
+      setBrandMatch(null);
+      return;
+    }
+    matchConnectorsBrand(url)
+      .then(found => {
+        if (matchedFor.current !== url) return;
+        setBrandMatch(found);
+        if (found) setForm(prev => ({ ...prev, api_key: '' }));
+      })
+      .catch(() => { if (matchedFor.current === url) setBrandMatch(null); });
   };
 
   /** Checked when they leave a field: not while typing, not only on save. */
@@ -70,7 +93,7 @@ export default function NewClient({ asModal }: NewClientProps) {
     try {
       setSaving(true);
       const companyName = form.company_name.trim();
-      const apiKey = form.api_key.trim();
+      const apiKey = brandMatch ? '' : form.api_key.trim();
       const existing = await findClientByCompanyName(companyName);
       if (existing) {
         throw new Error(`A client named “${existing.company_name}” already exists. Open that client to run a new audit.`);
@@ -109,6 +132,11 @@ export default function NewClient({ asModal }: NewClientProps) {
           }
           throw connectErr;
         }
+      }
+
+      if (brandMatch) {
+        // Non-fatal: the client exists either way, and its page can pick the brand again.
+        await linkConnectorsBrand(created.id, brandMatch.id).catch(() => undefined);
       }
 
       setSaved(true);
@@ -204,7 +232,10 @@ export default function NewClient({ asModal }: NewClientProps) {
                 inputMode="url"
                 value={form.website_url}
                 onChange={e => updateField('website_url', e.target.value)}
-                onBlur={() => checkField('website_url')}
+                onBlur={() => {
+                  checkField('website_url');
+                  lookUpBrand(form.website_url);
+                }}
                 placeholder="acme.com"
                 autoComplete="url"
               />
@@ -224,6 +255,16 @@ export default function NewClient({ asModal }: NewClientProps) {
           </Field>
         </div>
 
+        {brandMatch ? (
+          <div className="bg-white rounded-xl p-6 card-shadow">
+            <h2 className="text-base font-semibold text-gray-900">API Connection</h2>
+            <p className="text-sm text-gray-500 mt-1">
+              <span className="font-medium text-gray-900">{brandMatch.name}</span> is in ECD Connectors, so its Klaviyo and
+              Shopify come from there and no key is pasted here. The client is linked to it when you save; connect or
+              reconnect Klaviyo from the client page.
+            </p>
+          </div>
+        ) : (
         <div className="bg-white rounded-xl p-6 card-shadow">
           <h2 className="text-base font-semibold text-gray-900">
             API Connection <span className="font-normal text-gray-400">(optional)</span>
@@ -254,6 +295,7 @@ export default function NewClient({ asModal }: NewClientProps) {
             )}
           </Field>
         </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-end gap-3">
           {error && (

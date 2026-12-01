@@ -1,4 +1,5 @@
 import { getSecret } from "./app-secrets.ts";
+import { ECD_CONNECTORS_DEFAULT_URL } from "./connectors-tokens.ts";
 
 // Fireflies meetings are read through ECD Connectors' data API, GET /api/v1/fireflies/meetings/<firefliesId> (which
 // answers with the meeting's sentences), never Fireflies' own API: the fireflies_api_key secret is no longer read and
@@ -130,8 +131,8 @@ export function formatTranscript(t: FirefliesTranscript): string {
   return lines.join("\n");
 }
 
-// ECD Connectors' public address. A setting (ECD_CONNECTORS_API_URL) overrides it, for a test instance.
-export const ECD_CONNECTORS_DEFAULT_URL = "https://connectors.ecdigitalstrategy.com";
+// ECD Connectors' public address, defined once in connectors-tokens.ts.
+export { ECD_CONNECTORS_DEFAULT_URL };
 
 const NOT_CONFIGURED =
   "Fireflies transcripts are read through ECD Connectors, which has no API key here yet: paste an ECD Connectors API key in Admin. Or paste the transcript text.";

@@ -11,8 +11,8 @@ import {
 } from "../_shared/browserless.ts";
 import { BELOW_FOLD_PROBE, composeProbes, isBelowFoldReport } from "../_shared/below-fold-probe.ts";
 import { afterImagesEnabled } from "../_shared/after-images-enabled.ts";
-import { decryptString } from "../_shared/crypto.ts";
-import { normalizeShopDomain, shopifyRest, exchangeClientCredentials } from "../_shared/shopify-api.ts";
+import { shopifyAccessFor } from "../_shared/client-credentials.ts";
+import { shopifyRest } from "../_shared/shopify-api.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -94,21 +94,11 @@ function originOf(url: string): string {
 
 // --- Page auto-detection -----------------------------------------------------
 
-async function decryptShopifyToken(sb: ReturnType<typeof assertServiceClient>, clientId: string) {
-  const [{ data: conn }, { data: sec }] = await Promise.all([
-    sb.from("shopify_connections").select("shop_domain, auth_method, app_client_id").eq("client_id", clientId).maybeSingle(),
-    sb.from("client_secrets").select("shopify_admin_token_ciphertext, shopify_admin_token_iv").eq("client_id", clientId).maybeSingle(),
-  ]);
-  const shopDomain = normalizeShopDomain(conn?.shop_domain ?? "");
-  if (!shopDomain || !sec?.shopify_admin_token_ciphertext || !sec?.shopify_admin_token_iv) return null;
+/** The store and token, from ECD Connectors or the stored connection (client-credentials.ts); null without one. */
+async function shopifyCredentials(sb: ReturnType<typeof assertServiceClient>, clientId: string) {
   try {
-    const storedSecret = await decryptString(sec.shopify_admin_token_ciphertext, sec.shopify_admin_token_iv);
-    if (conn?.auth_method === "client_credentials") {
-      const grant = await exchangeClientCredentials(shopDomain, conn.app_client_id ?? "", storedSecret);
-      if (!grant.ok) return null;
-      return { shopDomain, token: grant.token };
-    }
-    return { shopDomain, token: storedSecret };
+    const access = await shopifyAccessFor(sb, clientId);
+    return access.ok ? { shopDomain: access.domain, token: access.token } : null;
   } catch {
     return null;
   }
@@ -119,7 +109,7 @@ async function detectFromShopify(
   clientId: string,
   origin: string,
 ): Promise<{ product?: string; collection?: string; variantId?: string }> {
-  const creds = await decryptShopifyToken(sb, clientId);
+  const creds = await shopifyCredentials(sb, clientId);
   if (!creds) return {};
   const out: { product?: string; collection?: string; variantId?: string } = {};
   try {

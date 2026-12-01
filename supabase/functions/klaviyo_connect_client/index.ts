@@ -103,6 +103,25 @@ serve(async (req) => {
       return json({ ok: false, error: { code: "bad_request", message: "Missing client_id or api_key" }, correlationId }, { status: 400 });
     }
 
+    // A client linked to an ECD Connectors brand keeps its Klaviyo credentials there: a pasted key is for prospects
+    // and companies ECD Connectors doesn't hold (client-credentials.ts).
+    const { data: linked, error: linkedErr } = await assertServiceClient()
+      .from("clients")
+      .select("connectors_brand_id")
+      .eq("id", clientId)
+      .maybeSingle();
+    if (linkedErr) throw linkedErr;
+    if (linked?.connectors_brand_id) {
+      return json({
+        ok: false,
+        correlationId,
+        error: {
+          code: "connectors_client",
+          message: "This client's Klaviyo comes from ECD Connectors. Connect or reconnect Klaviyo from the client page instead of pasting a key.",
+        },
+      }, { status: 200 });
+    }
+
     // Verify against Klaviyo
     const accountRes = await klaviyoCall(apiKey, "/api/accounts/");
     if (!accountRes.ok) {

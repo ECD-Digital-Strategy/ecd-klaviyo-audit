@@ -11,6 +11,7 @@ import {
   runCompetingSmsWebsiteScan,
 } from "../_shared/competing-sms-scan.ts";
 import { KLAVIYO_BASE, KLAVIYO_REVISION, resolveKlaviyoRevision } from "../_shared/klaviyo-api.ts";
+import { klaviyoAuthFor } from "../_shared/client-credentials.ts";
 import {
   isRunningClaimStale,
   orderFlowIdsForReport,
@@ -58,7 +59,6 @@ type FetchInput = {
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const KMS_ENCRYPTION_KEY = Deno.env.get("KMS_ENCRYPTION_KEY") ?? "";
 
 /** Flow-id cap for values-reports filter. Flamingo Estate has >50 flows. */
 const MAX_REPORT_IDS = 100;
@@ -112,7 +112,7 @@ function collectAudienceIdsFromCampaigns(campaigns: any[]): string[] {
 }
 
 async function hydrateAudienceIds(params: {
-  apiKey: string;
+  klaviyoAuth: string;
   revision: string;
   groupNameMap: Record<string, EcdGroupNameEntry>;
   campaigns: any[];
@@ -126,7 +126,7 @@ async function hydrateAudienceIds(params: {
 
   for (const id of missing) {
     const segRes = await fetchWithRetry(
-      () => klaviyoFetch(params.apiKey, params.revision, `/api/segments/${id}/?${SEGMENT_BY_ID_FIELDS}`),
+      () => klaviyoFetch(params.klaviyoAuth, params.revision, `/api/segments/${id}/?${SEGMENT_BY_ID_FIELDS}`),
       3,
     );
     if (segRes.ok && segRes.body?.data?.id) {
@@ -138,7 +138,7 @@ async function hydrateAudienceIds(params: {
     if (segRes.status !== 404) continue;
 
     const listRes = await fetchWithRetry(
-      () => klaviyoFetch(params.apiKey, params.revision, `/api/lists/${id}/?${LIST_BY_ID_FIELDS}`),
+      () => klaviyoFetch(params.klaviyoAuth, params.revision, `/api/lists/${id}/?${LIST_BY_ID_FIELDS}`),
       3,
     );
     if (listRes.ok && listRes.body?.data?.id) {
@@ -267,7 +267,9 @@ function json(data: unknown, init: ResponseInit = {}) {
 }
 
 function redactSecrets(msg: string) {
-  return msg.replace(/pk_[a-zA-Z0-9_\\-]+/g, "pk_[REDACTED]");
+  return msg
+    .replace(/pk_[a-zA-Z0-9_\\-]+/g, "pk_[REDACTED]")
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [REDACTED]");
 }
 
 function sleep(ms: number) {
@@ -289,63 +291,18 @@ async function requireAuthenticatedUser(req: Request) {
   await requireStaffUserId(req, "audits");
 }
 
-function b64encode(bytes: Uint8Array) {
-  return btoa(String.fromCharCode(...bytes));
-}
-
-function b64decode(b64: string) {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
-
-async function deriveAesKey(secret: string) {
-  const enc = new TextEncoder();
-  const raw = await crypto.subtle.digest("SHA-256", enc.encode(secret));
-  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
-}
-
-function encryptionSecret() {
-  return (KMS_ENCRYPTION_KEY || SUPABASE_SERVICE_ROLE_KEY || "").trim();
-}
-
-async function encryptString(plaintext: string) {
-  const secret = encryptionSecret();
-  if (!secret) throw new Error("Encryption secret is missing");
-  const key = await deriveAesKey(secret);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const enc = new TextEncoder();
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(plaintext));
-  return {
-    alg: "AES-256-GCM",
-    ciphertext: b64encode(new Uint8Array(ct)),
-    iv: b64encode(iv),
-  };
-}
-
-async function decryptString(ciphertextB64: string, ivB64: string) {
-  const secret = encryptionSecret();
-  if (!secret) throw new Error("Encryption secret is missing");
-  const key = await deriveAesKey(secret);
-  const iv = b64decode(ivB64);
-  const ct = b64decode(ciphertextB64);
-  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
-  return new TextDecoder().decode(pt);
-}
-
 // ---------------------------------------------------------------------------
 // Klaviyo HTTP helpers
 // ---------------------------------------------------------------------------
 
-async function klaviyoFetch(apiKey: string, revision: string, path: string) {
+async function klaviyoFetch(klaviyoAuth: string, revision: string, path: string) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), KLAVIYO_HTTP_TIMEOUT_MS);
   try {
     const res = await fetch(`${KLAVIYO_BASE}${path}`, {
       headers: {
         accept: "application/json",
-        authorization: `Klaviyo-API-Key ${apiKey}`,
+        authorization: klaviyoAuth,
         revision,
       },
       signal: ctrl.signal,
@@ -387,12 +344,12 @@ async function fetchWithRetry<T extends { ok: boolean; status: number; body: any
   return last as T;
 }
 
-async function klaviyoPaged(apiKey: string, revision: string, path: string, maxPages = 10) {
+async function klaviyoPaged(klaviyoAuth: string, revision: string, path: string, maxPages = 10) {
   const out: any[] = [];
   let next = path;
   let truncated = false;
   for (let i = 0; i < maxPages && next; i++) {
-    const res = await fetchWithRetry(() => klaviyoFetch(apiKey, revision, next), 3);
+    const res = await fetchWithRetry(() => klaviyoFetch(klaviyoAuth, revision, next), 3);
     if (!res.ok) return { ok: false as const, status: res.status, body: res.body, items: out, truncated: false };
     const items = res.body?.data ?? [];
     out.push(...items);
@@ -424,7 +381,7 @@ type ProfileChunkOk = {
 };
 
 async function computeProfileSnapshotChunk(params: {
-  apiKey: string;
+  klaviyoAuth: string;
   revision: string;
   since90Iso: string;
   startPath: string | null;
@@ -473,7 +430,7 @@ async function computeProfileSnapshotChunk(params: {
         return { ok: false, status: 0, body: "claim lost", claimLost: true };
       }
     }
-    const res = await fetchWithRetry(() => klaviyoFetch(params.apiKey, params.revision, next), 3);
+    const res = await fetchWithRetry(() => klaviyoFetch(params.klaviyoAuth, params.revision, next), 3);
     if (!res.ok) {
       return { ok: false, status: res.status, body: res.body };
     }
@@ -794,12 +751,9 @@ async function handleResumeProfileScan(auditId: string, correlationId: string): 
   // Full 148s headroom (was 145s). We don't chain until after this returns so
   // we can use the full edge budget.
   const deadlineAtMs = startedAt + 148_000;
-  let apiKey: string;
+  let klaviyoAuth: string;
   try {
-    const { data: sec, error } = await sb.from("client_secrets").select("*").eq("client_id", claimed.client_id as string).maybeSingle();
-    if (error) throw error;
-    if (!sec?.klaviyo_private_key_ciphertext || !sec?.klaviyo_private_key_iv) throw new Error("No Klaviyo key for client");
-    apiKey = await decryptString(sec.klaviyo_private_key_ciphertext, sec.klaviyo_private_key_iv);
+    klaviyoAuth = await resolveKlaviyoAuth(sb, claimed.client_id as string, null);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Key error";
     if (!(await writeOwnedScanJob(sb, auditId, claimToken, { status: "failed", error_message: msg.slice(0, 500) }))) {
@@ -821,7 +775,7 @@ async function handleResumeProfileScan(auditId: string, correlationId: string): 
 
   const startPath = (claimed.next_path as string | null) ?? null;
   const chunk = await computeProfileSnapshotChunk({
-    apiKey,
+    klaviyoAuth,
     revision: KLAVIYO_REVISION,
     since90Iso: String(claimed.since90_iso),
     startPath,
@@ -1069,7 +1023,7 @@ function createReportingBucket(opts: { tokensPerMin: number; burst: number }) {
 }
 
 async function queryValuesReport(params: {
-  apiKey: string;
+  klaviyoAuth: string;
   revision: string;
   endpointPath: "/api/campaign-values-reports/" | "/api/flow-values-reports/";
   timeframeKey: "last_30_days" | "last_90_days";
@@ -1086,7 +1040,7 @@ async function queryValuesReport(params: {
       headers: {
         accept: "application/json",
         "content-type": "application/json",
-        authorization: `Klaviyo-API-Key ${params.apiKey}`,
+        authorization: params.klaviyoAuth,
         revision: params.revision,
       },
       body: JSON.stringify({
@@ -1150,7 +1104,7 @@ function retryAfterMsFromKlaviyo429(body: any): number | null {
 type ValuesReportResult = Awaited<ReturnType<typeof queryValuesReport>>;
 
 async function queryMetricAggregateSumValue(params: {
-  apiKey: string;
+  klaviyoAuth: string;
   revision: string;
   metricId: string;
   timezone?: string | null;
@@ -1170,7 +1124,7 @@ async function queryMetricAggregateSumValue(params: {
       headers: {
         accept: "application/json",
         "content-type": "application/json",
-        authorization: `Klaviyo-API-Key ${params.apiKey}`,
+        authorization: params.klaviyoAuth,
         revision: params.revision,
       },
       body: JSON.stringify({
@@ -1276,7 +1230,7 @@ async function queryValuesReportWithBackoff(
 }
 
 async function pickBestConversionMetricId(params: {
-  apiKey: string;
+  klaviyoAuth: string;
   revision: string;
   candidateMetricIds: string[];
   flowIds: string[];
@@ -1316,7 +1270,7 @@ async function pickBestConversionMetricId(params: {
     const probe = await fetchWithRetry(
       () =>
         queryValuesReportWithBackoff({
-          apiKey: params.apiKey,
+          klaviyoAuth: params.klaviyoAuth,
           revision: params.revision,
           endpointPath: "/api/flow-values-reports/",
           timeframeKey: "last_30_days",
@@ -1347,7 +1301,7 @@ async function pickBestConversionMetricId(params: {
     const probe = await fetchWithRetry(
       () =>
         queryValuesReportWithBackoff({
-          apiKey: params.apiKey,
+          klaviyoAuth: params.klaviyoAuth,
           revision: params.revision,
           endpointPath: "/api/campaign-values-reports/",
           timeframeKey: "last_30_days",
@@ -1400,14 +1354,14 @@ function isMetricNotValuesQueryable(res: { ok: boolean; status?: number | null; 
  * this metric have $value data) in seconds. Prefers a metric with real revenue
  * in the window; falls back to any metric that answers with a value at all. */
 async function repickValuesQueryableMetric(params: {
-  apiKey: string;
+  klaviyoAuth: string;
   revision: string;
   excludeIds: string[];
   timezone: string;
   deadlineAtMs: number;
 }): Promise<{ id: string; name: string | null } | null> {
   const metricsRes = await klaviyoPaged(
-    params.apiKey,
+    params.klaviyoAuth,
     params.revision,
     "/api/metrics/?fields%5Bmetric%5D=name,integration",
     METRICS_MAX_PAGES,
@@ -1420,7 +1374,7 @@ async function repickValuesQueryableMetric(params: {
   for (const id of eligible.slice(0, 6)) {
     if (Date.now() >= params.deadlineAtMs - 15_000) break;
     const agg = await queryMetricAggregateSumValueWithRetry({
-      apiKey: params.apiKey,
+      klaviyoAuth: params.klaviyoAuth,
       revision: params.revision,
       metricId: id,
       timezone: params.timezone,
@@ -1539,32 +1493,18 @@ async function logStageRun(
 }
 
 // ---------------------------------------------------------------------------
-// Shared: resolve API key for a client
+// Shared: Klaviyo's Authorization header for a client
 // ---------------------------------------------------------------------------
 
-async function resolveApiKey(
+// The full header value: "Bearer <token>" or "Klaviyo-API-Key <key>" from ECD Connectors for a linked client, else
+// "Klaviyo-API-Key <key>" for the stored key (client-credentials.ts decides). An inline key is stored and used only
+// for a client that reads with a stored key.
+async function resolveKlaviyoAuth(
   sb: ReturnType<typeof assertServiceClient>,
   clientId: string,
   inlineKey: string | null | undefined,
 ): Promise<string> {
-  const inline = (inlineKey ?? "").trim();
-  if (inline) {
-    const enc = await encryptString(inline);
-    await mustSucceed("client_secrets upsert", sb.from("client_secrets").upsert({
-      client_id: clientId,
-      klaviyo_private_key_ciphertext: enc.ciphertext,
-      klaviyo_private_key_iv: enc.iv,
-      klaviyo_private_key_alg: enc.alg,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "client_id" }));
-    return inline;
-  }
-  const { data, error } = await sb.from("client_secrets").select("*").eq("client_id", clientId).maybeSingle();
-  if (error) throw error;
-  if (!data?.klaviyo_private_key_ciphertext || !data?.klaviyo_private_key_iv) {
-    throw new Error("No Klaviyo key stored for this client");
-  }
-  return await decryptString(data.klaviyo_private_key_ciphertext, data.klaviyo_private_key_iv);
+  return (await klaviyoAuthFor(sb, clientId, { inlineKey })).header;
 }
 
 // ---------------------------------------------------------------------------
@@ -1572,12 +1512,12 @@ async function resolveApiKey(
 // ---------------------------------------------------------------------------
 
 async function fetchCampaignEmailHtml(
-  apiKey: string,
+  klaviyoAuth: string,
   revision: string,
   campaignId: string,
 ): Promise<string | null> {
   const msgRes = await fetchWithRetry(
-    () => klaviyoFetch(apiKey, revision, `/api/campaigns/${campaignId}/campaign-messages/`),
+    () => klaviyoFetch(klaviyoAuth, revision, `/api/campaigns/${campaignId}/campaign-messages/`),
     3,
   );
   const messages = msgRes.ok ? (msgRes.body?.data ?? []) : [];
@@ -1587,7 +1527,7 @@ async function fetchCampaignEmailHtml(
     const templateId = msg?.relationships?.template?.data?.id;
     if (templateId) {
       const tplRes = await fetchWithRetry(
-        () => klaviyoFetch(apiKey, revision, `/api/templates/${templateId}/`),
+        () => klaviyoFetch(klaviyoAuth, revision, `/api/templates/${templateId}/`),
         3,
       );
       if (tplRes.ok && tplRes.body?.data?.attributes?.html) {
@@ -1635,8 +1575,8 @@ async function runStageFetchCampaignEmail(params: {
     .maybeSingle();
   const revision = KLAVIYO_REVISION;
 
-  const apiKey = await resolveApiKey(sb, clientId, null);
-  const html = await fetchCampaignEmailHtml(apiKey, revision, params.campaignId);
+  const klaviyoAuth = await resolveKlaviyoAuth(sb, clientId, null);
+  const html = await fetchCampaignEmailHtml(klaviyoAuth, revision, params.campaignId);
 
   if (!html) {
     return json({
@@ -1653,7 +1593,7 @@ async function runStageFetchCampaignEmail(params: {
   let campaignName = (snap?.name as string | null) ?? null;
   if (!campaignName) {
     const campRes = await fetchWithRetry(
-      () => klaviyoFetch(apiKey, revision, `/api/campaigns/${params.campaignId}/`),
+      () => klaviyoFetch(klaviyoAuth, revision, `/api/campaigns/${params.campaignId}/`),
       3,
     );
     if (campRes.ok && campRes.body?.data?.attributes?.name) {
@@ -1698,10 +1638,10 @@ async function runStageConfig(params: {
   const sb = assertServiceClient();
 
   try {
-    const apiKey = await resolveApiKey(sb, params.clientId, params.apiKeyInline);
+    const klaviyoAuth = await resolveKlaviyoAuth(sb, params.clientId, params.apiKeyInline);
 
     // Account + config fetches.
-    const accountRes = await fetchWithRetry(() => klaviyoFetch(apiKey, params.revision, "/api/accounts/"), 3);
+    const accountRes = await fetchWithRetry(() => klaviyoFetch(klaviyoAuth, params.revision, "/api/accounts/"), 3);
     if (!accountRes.ok) {
       const detail =
         (accountRes.body as any)?.errors?.[0]?.detail ??
@@ -1736,13 +1676,13 @@ async function runStageConfig(params: {
     const preferredCurrency = account?.attributes?.preferred_currency ?? null;
 
     const [flows, lists, segmentNames, segments, forms, campaigns, metricsRes] = await Promise.all([
-      klaviyoPaged(apiKey, params.revision, "/api/flows/?page%5Bsize%5D=50"),
-      klaviyoPaged(apiKey, params.revision, "/api/lists/", MAX_LIST_PAGES),
-      klaviyoPaged(apiKey, params.revision, SEGMENTS_NAMES_ONLY_PATH, MAX_SEGMENT_NAME_PAGES),
-      klaviyoPaged(apiKey, params.revision, SEGMENTS_WITH_DEFINITIONS_PATH, MAX_SEGMENT_DEFINITION_PAGES),
-      klaviyoPaged(apiKey, params.revision, "/api/forms/?page%5Bsize%5D=100"),
-      klaviyoPaged(apiKey, params.revision, CAMPAIGNS_WITH_AUDIENCES_PATH, MAX_CAMPAIGN_PAGES),
-      klaviyoPaged(apiKey, params.revision, "/api/metrics/?fields%5Bmetric%5D=name,integration", METRICS_MAX_PAGES),
+      klaviyoPaged(klaviyoAuth, params.revision, "/api/flows/?page%5Bsize%5D=50"),
+      klaviyoPaged(klaviyoAuth, params.revision, "/api/lists/", MAX_LIST_PAGES),
+      klaviyoPaged(klaviyoAuth, params.revision, SEGMENTS_NAMES_ONLY_PATH, MAX_SEGMENT_NAME_PAGES),
+      klaviyoPaged(klaviyoAuth, params.revision, SEGMENTS_WITH_DEFINITIONS_PATH, MAX_SEGMENT_DEFINITION_PAGES),
+      klaviyoPaged(klaviyoAuth, params.revision, "/api/forms/?page%5Bsize%5D=100"),
+      klaviyoPaged(klaviyoAuth, params.revision, CAMPAIGNS_WITH_AUDIENCES_PATH, MAX_CAMPAIGN_PAGES),
+      klaviyoPaged(klaviyoAuth, params.revision, "/api/metrics/?fields%5Bmetric%5D=name,integration", METRICS_MAX_PAGES),
     ]);
 
     const metricNameMap = Object.fromEntries(
@@ -1757,7 +1697,7 @@ async function runStageConfig(params: {
     );
     const campaignItemsForHydrate = campaigns.ok ? campaigns.items.slice(0, CAMPAIGN_SNAPSHOT_CAP) : [];
     const hydrated = await hydrateAudienceIds({
-      apiKey,
+      klaviyoAuth,
       revision: params.revision,
       groupNameMap,
       campaigns: campaignItemsForHydrate,
@@ -1818,7 +1758,7 @@ async function runStageConfig(params: {
             });
           const recentCampaign = sentCampaigns[0];
           if (recentCampaign) {
-            const emailHtml = await fetchCampaignEmailHtml(apiKey, params.revision, recentCampaign.id);
+            const emailHtml = await fetchCampaignEmailHtml(klaviyoAuth, params.revision, recentCampaign.id);
             if (emailHtml) {
               await sb.from("audit_email_design").upsert({
                 audit_id: params.auditId,
@@ -1934,7 +1874,7 @@ async function runStageConfig(params: {
       const bucket = createReportingBucket({ tokensPerMin: REPORTING_TOKENS_PER_MIN, burst: REPORTING_BURST });
       const flowIds = flows.ok ? flows.items.map((f: any) => f.id) : [];
       const picked = await pickBestConversionMetricId({
-        apiKey,
+        klaviyoAuth,
         revision: params.revision,
         candidateMetricIds: metricCandidates,
         flowIds,
@@ -2113,7 +2053,7 @@ async function runStageReporting(params: {
     let conversionMetricId = (conn?.conversion_metric_id as string | null) || null;
     const accountTimezone = (conn?.timezone as string | null) || "UTC";
 
-    const apiKey = await resolveApiKey(sb, clientId, null);
+    const klaviyoAuth = await resolveKlaviyoAuth(sb, clientId, null);
 
     // Reload snapshots + counts from DB (stage 1 persisted them).
     const { data: flowRows } = await sb.from("klaviyo_flow_snapshots")
@@ -2195,7 +2135,7 @@ async function runStageReporting(params: {
       // Serialize main reports through the token bucket (2/min steady).
       const tf: "last_30_days" = "last_30_days";
       const campaignParams = () => ({
-        apiKey,
+        klaviyoAuth,
         revision,
         endpointPath: "/api/campaign-values-reports/" as const,
         timeframeKey: tf,
@@ -2215,7 +2155,7 @@ async function runStageReporting(params: {
       if (!camp30.ok && isMetricNotValuesQueryable(camp30)) {
         const badId = conversionMetricId;
         const repicked = await repickValuesQueryableMetric({
-          apiKey,
+          klaviyoAuth,
           revision,
           excludeIds: [badId],
           timezone: accountTimezone,
@@ -2246,7 +2186,7 @@ async function runStageReporting(params: {
       }
 
       const flow30 = await queryValuesReportWithBackoff({
-        apiKey,
+        klaviyoAuth,
         revision,
         endpointPath: "/api/flow-values-reports/",
         timeframeKey: tf,
@@ -2264,7 +2204,7 @@ async function runStageReporting(params: {
       }
 
       const campAllChannels30 = await queryValuesReportWithBackoff({
-        apiKey,
+        klaviyoAuth,
         revision,
         endpointPath: "/api/campaign-values-reports/",
         timeframeKey: tf,
@@ -2285,7 +2225,7 @@ async function runStageReporting(params: {
       }
 
       const metricAgg = await queryMetricAggregateSumValueWithRetry({
-        apiKey,
+        klaviyoAuth,
         revision,
         metricId: conversionMetricId,
         timezone: accountTimezone,
@@ -2303,7 +2243,7 @@ async function runStageReporting(params: {
 
       // 90d campaign for deliverability.
       const camp90 = await queryValuesReportWithBackoff({
-        apiKey,
+        klaviyoAuth,
         revision,
         endpointPath: "/api/campaign-values-reports/",
         timeframeKey: "last_90_days",
@@ -2565,7 +2505,7 @@ async function runStageBackfillRevenueBreakdown(params: {
     const accountTimezone = (conn?.timezone as string | null) || "UTC";
     if (!conversionMetricId) throw new Error("No conversion_metric_id on klaviyo_connections");
 
-    const apiKey = await resolveApiKey(sb, clientId, null);
+    const klaviyoAuth = await resolveKlaviyoAuth(sb, clientId, null);
     const { data: rollups } = await sb.from("klaviyo_reporting_rollups")
       .select("id, timeframe_key, computed, flows")
       .eq("audit_id", params.auditId);
@@ -2577,7 +2517,7 @@ async function runStageBackfillRevenueBreakdown(params: {
     const bucket = createReportingBucket({ tokensPerMin: REPORTING_TOKENS_PER_MIN, burst: REPORTING_BURST });
 
     const campAllChannels30 = await queryValuesReportWithBackoff({
-      apiKey,
+      klaviyoAuth,
       revision,
       endpointPath: "/api/campaign-values-reports/",
       timeframeKey: "last_30_days",
@@ -2599,7 +2539,7 @@ async function runStageBackfillRevenueBreakdown(params: {
     }
 
     const metricAgg = await queryMetricAggregateSumValueWithRetry({
-      apiKey,
+      klaviyoAuth,
       revision,
       metricId: conversionMetricId,
       timezone: accountTimezone,
@@ -2712,7 +2652,7 @@ async function runStageBackfillDeliverability(params: {
     const conversionMetricId = (conn?.conversion_metric_id as string | null) || null;
     if (!conversionMetricId) throw new Error("No conversion_metric_id on klaviyo_connections");
 
-    const apiKey = await resolveApiKey(sb, clientId, null);
+    const klaviyoAuth = await resolveKlaviyoAuth(sb, clientId, null);
     const { data: rollups } = await sb.from("klaviyo_reporting_rollups")
       .select("id, computed")
       .eq("audit_id", params.auditId);
@@ -2722,7 +2662,7 @@ async function runStageBackfillDeliverability(params: {
     const bucket = createReportingBucket({ tokensPerMin: REPORTING_TOKENS_PER_MIN, burst: REPORTING_BURST });
 
     const camp30 = await queryValuesReportWithBackoff({
-      apiKey,
+      klaviyoAuth,
       revision,
       endpointPath: "/api/campaign-values-reports/",
       timeframeKey: "last_30_days",
@@ -2824,14 +2764,14 @@ async function runStageBackfillSegmentDefinitions(params: {
       .eq("client_id", clientId).maybeSingle();
     revision = KLAVIYO_REVISION;
 
-    const apiKey = await resolveApiKey(sb, clientId, null);
+    const klaviyoAuth = await resolveKlaviyoAuth(sb, clientId, null);
 
     const [lists, segmentNames, segments, metricsRes, campaignsLive] = await Promise.all([
-      klaviyoPaged(apiKey, revision, "/api/lists/", MAX_LIST_PAGES),
-      klaviyoPaged(apiKey, revision, SEGMENTS_NAMES_ONLY_PATH, MAX_SEGMENT_NAME_PAGES),
-      klaviyoPaged(apiKey, revision, SEGMENTS_WITH_DEFINITIONS_PATH, MAX_SEGMENT_DEFINITION_PAGES),
-      klaviyoPaged(apiKey, revision, "/api/metrics/?fields%5Bmetric%5D=name,integration", METRICS_MAX_PAGES),
-      klaviyoPaged(apiKey, revision, CAMPAIGNS_WITH_AUDIENCES_PATH, MAX_CAMPAIGN_PAGES),
+      klaviyoPaged(klaviyoAuth, revision, "/api/lists/", MAX_LIST_PAGES),
+      klaviyoPaged(klaviyoAuth, revision, SEGMENTS_NAMES_ONLY_PATH, MAX_SEGMENT_NAME_PAGES),
+      klaviyoPaged(klaviyoAuth, revision, SEGMENTS_WITH_DEFINITIONS_PATH, MAX_SEGMENT_DEFINITION_PAGES),
+      klaviyoPaged(klaviyoAuth, revision, "/api/metrics/?fields%5Bmetric%5D=name,integration", METRICS_MAX_PAGES),
+      klaviyoPaged(klaviyoAuth, revision, CAMPAIGNS_WITH_AUDIENCES_PATH, MAX_CAMPAIGN_PAGES),
     ]);
 
     if (!segments.ok) {
@@ -2850,7 +2790,7 @@ async function runStageBackfillSegmentDefinitions(params: {
     );
     const campaignItemsForHydrate = campaignsLive.ok ? campaignsLive.items : [];
     const hydrated = await hydrateAudienceIds({
-      apiKey,
+      klaviyoAuth,
       revision,
       groupNameMap,
       campaigns: campaignItemsForHydrate,
@@ -2879,7 +2819,7 @@ async function runStageBackfillSegmentDefinitions(params: {
       return { id: (raw as any).id, attributes: (raw as any).attributes };
     }).filter(Boolean);
     const hydratedFromStored = await hydrateAudienceIds({
-      apiKey,
+      klaviyoAuth,
       revision,
       groupNameMap,
       campaigns: storedCampaignsForHydrate,
