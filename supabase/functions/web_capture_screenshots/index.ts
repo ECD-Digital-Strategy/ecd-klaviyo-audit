@@ -244,6 +244,22 @@ async function detectFromHtml(homepage: string, origin: string): Promise<{ produ
 
 // --- Handlers ----------------------------------------------------------------
 
+/**
+ * New screenshots mean the findings must be written again. When the capture chain finishes it hands over to
+ * web_finalize_analysis, which returns straight away for a job already marked complete, so a re-run of an existing
+ * audit used to recapture every page and then leave the old findings in place (found 2026-12-01: Tatcha's product
+ * page swapped from the e-gift card to a bestseller, the report still described the gift card). Putting the job
+ * back to pending at step 0 makes the handover analyse every page again; old findings stay visible until each
+ * section is rewritten, rather than the report going blank mid-run.
+ */
+async function reopenAnalysis(sb: ReturnType<typeof assertServiceClient>, auditId: string) {
+  await sb
+    .from("audit_analysis_jobs")
+    .update({ status: "pending", step_index: 0, error_message: null, updated_at: new Date().toISOString() })
+    .eq("audit_id", auditId)
+    .in("status", ["complete", "failed"]);
+}
+
 async function seed(
   sb: ReturnType<typeof assertServiceClient>,
   auditId: string,
@@ -360,6 +376,7 @@ async function seed(
       if (missing.length > 0) {
         const { error: insErr } = await sb.from("web_page_snapshots").insert(missing);
         if (insErr) throw insErr;
+        await reopenAnalysis(sb, auditId);
       }
       return {
         total: rows.length,
@@ -414,6 +431,7 @@ async function seed(
     const { error: insErr } = await sb.from("web_page_snapshots").insert(toInsert);
     if (insErr) throw insErr;
   }
+  await reopenAnalysis(sb, auditId);
   const wantedKeys = new Set(rows.map(keyOf));
   const removeIds = (current ?? []).filter((r) => !wantedKeys.has(keyOf(r))).map((r) => r.id);
   if (removeIds.length > 0) await sb.from("web_page_snapshots").delete().in("id", removeIds);
