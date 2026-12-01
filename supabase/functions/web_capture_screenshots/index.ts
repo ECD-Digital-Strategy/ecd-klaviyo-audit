@@ -175,6 +175,35 @@ function pickCollectionHandle(
 // Public storefront JSON, available on virtually every Shopify store without an
 // Admin connection. This is what unlocks a real product + a variant id (for the
 // populated-cart permalink) and a real collection for un-connected clients.
+/** A gift card product: never the product page an audit reviews, never the item put in the cart. */
+export function isGiftCard(p: { handle?: string; product_type?: string; title?: string }): boolean {
+  const text = [p.handle, p.product_type, p.title].filter(Boolean).join(" ").toLowerCase();
+  return /\b(e-?)?gift[\s_-]?cards?\b|\begift\b/.test(text);
+}
+
+/**
+ * The first available variant of one product page, from Shopify's public product endpoint (`<product url>.js`).
+ * Lets the cart capture go straight to the bag for a pinned product page instead of loading that page in the
+ * browser first, which ran past the capture time limit on slow stores (Tatcha, 2026-12-01). Null when unreadable.
+ */
+async function variantForProduct(productUrl: string): Promise<string | null> {
+  try {
+    const url = productUrl.replace(/[?#].*$/, "").replace(/\/$/, "");
+    const res = await fetch(`${url}.js`, {
+      headers: { "user-agent": "Mozilla/5.0 (compatible; ECDAuditBot/1.0)", accept: "application/json" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json().catch(() => null)) as { variants?: Array<{ id?: number | string; available?: boolean }> } | null;
+    const variants = body?.variants ?? [];
+    const v = variants.find((x) => x?.available !== false && x?.id) ?? variants.find((x) => x?.id);
+    return v?.id ? String(v.id) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function detectFromStorefront(
   origin: string,
 ): Promise<{ product?: string; collection?: string; variantId?: string }> {
@@ -187,11 +216,17 @@ async function detectFromStorefront(
       const body = (await res.json().catch(() => null)) as {
         products?: Array<{
           handle?: string;
+          product_type?: string;
+          title?: string;
           images?: Array<unknown>;
           variants?: Array<{ id?: number | string; price?: string; available?: boolean }>;
         }>;
       } | null;
-      const products = (body?.products ?? []).filter((p) => p?.handle && (p.variants ?? []).length > 0);
+      // Never a gift card (2026-12-01): its top denomination made it the "most expensive product", so Tatcha's
+      // audit reviewed the e-gift card page instead of a real product.
+      const products = (body?.products ?? []).filter((p) =>
+        p?.handle && (p.variants ?? []).length > 0 && !isGiftCard(p)
+      );
       // Prefer a flagship-looking product: has an image, an available variant, and
       // the highest price (avoids picking a cheap accessory like "adapter-pins").
       const priceOf = (p: { variants?: Array<{ price?: string }> }) =>
@@ -319,6 +354,9 @@ async function seed(
     collection = collection ?? (viaHtml.collection ? normalizeUrl(viaHtml.collection) : null);
   }
 
+  // No variant that belongs to the audited product page: read one straight from that product's own data.
+  if (product && !variantId) variantId = (await variantForProduct(product)) ?? undefined;
+
   // Cart: captured as a POPULATED cart. At capture time we load the homepage, add
   // the flagship variant via Shopify's AJAX cart API, then click the cart trigger
   // (opens the slide drawer on drawer themes, or the /cart page otherwise). This
@@ -402,11 +440,12 @@ async function seed(
   // new, and drop only what is no longer targeted.
   const { data: current } = await sb
     .from("web_page_snapshots")
-    .select("id, page_type, viewport, variant")
+    .select("id, page_type, viewport, variant, url")
     .eq("audit_id", auditId);
   const keyOf = (r: { page_type: string; viewport: string; variant: string }) =>
     `${r.page_type}|${r.viewport}|${r.variant}`;
   const existingByKey = new Map((current ?? []).map((r) => [keyOf(r), r.id]));
+  const urlByKey = new Map((current ?? []).map((r) => [keyOf(r), String(r.url ?? "")]));
 
   const toInsert = rows.filter((r) => !existingByKey.has(keyOf(r)));
   for (const row of rows) {
@@ -418,11 +457,12 @@ async function seed(
         url: row.url,
         status: "pending",
         raw: row.raw,
-        screenshot_url: null,
-        screenshot_path: null,
-        // NOT NULL (default '[]'): a null here failed every reset re-run of an existing audit with an opaque
+        // Same page as before: keep the old screenshot (and its element boxes) until the new one replaces it, so a
+        // live report (outreach teasers are served live) never shows "No screenshot captured" mid re-run
+        // (Tatcha, 2026-12-01). A different page clears it, since the old shot would show the wrong page.
+        // elements is NOT NULL (default '[]'): clearing it to null failed every reset re-run with an opaque
         // "Unknown error" (found 2026-12-01 re-running Tatcha's product page).
-        elements: [],
+        ...(urlByKey.get(keyOf(row)) === row.url ? {} : { screenshot_url: null, screenshot_path: null, elements: [] }),
         error_message: null,
         // fetched_at is NOT NULL in the live table, so "start again" is now (a null
         // made every re-capture of an existing audit fail). The stall nudge reads the
