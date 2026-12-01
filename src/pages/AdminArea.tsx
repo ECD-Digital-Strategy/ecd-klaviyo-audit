@@ -1812,10 +1812,10 @@ function SettingsTab() {
 
         <ApiKeyCard
           provider="ecd_connectors"
-          title="Fireflies, through ECD Connectors"
-          description="Fireflies transcripts are read through ECD Connectors. Paste an ECD Connectors API key with a Fireflies scope so the assistants can read a meeting from a Fireflies link. Stored securely and used server-side only."
+          title="ECD Connectors"
+          description="Fireflies transcripts, and existing clients' Klaviyo and Shopify access, come through ECD Connectors. Paste an ECD Connectors API key with the Fireflies, klaviyo.token, klaviyo.connect_link and shopify.token scopes. Stored securely and used server-side only."
           placeholder="ECD Connectors API key"
-          savedMessage="Saved. Paste a Fireflies link into the proposal assistant and it will read the transcript through ECD Connectors."
+          savedMessage="Saved. Fireflies links, and Klaviyo and Shopify for clients linked to an ECD Connectors brand, are read through ECD Connectors."
         />
 
         <CrmSyncCard />

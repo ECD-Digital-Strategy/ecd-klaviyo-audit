@@ -33,6 +33,8 @@ export interface Client {
   notes: string;
   /** Set when the client was imported from (or linked to) a HubSpot company. */
   hubspot_company_id?: string | null;
+  /** The ECD Connectors brand its Klaviyo and Shopify tokens come from; null keeps its stored credentials. */
+  connectors_brand_id?: string | null;
   created_by: string;
   created_at: string;
 }

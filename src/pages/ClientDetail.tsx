@@ -34,6 +34,7 @@ import { supabase } from '../lib/supabase';
 import Modal from '../components/ui/Modal';
 import { KlaviyoApiKeyHelpTrigger } from '../components/klaviyo/KlaviyoApiKeyHelpModal';
 import { useToast } from '../components/ui/Toast';
+import ConnectorsAccess from '../components/client/ConnectorsAccess';
 
 export default function ClientDetail() {
   const toast = useToast();
@@ -67,6 +68,9 @@ export default function ClientDetail() {
   const [deletingAudit, setDeletingAudit] = useState<Audit | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [clientDocuments, setClientDocuments] = useState<Document[]>([]);
+  // Linked to an ECD Connectors brand: Klaviyo comes from there, so the pasted-key field is not shown. null until
+  // ECD Connectors has answered, when the stored link decides.
+  const [connectorsLinked, setConnectorsLinked] = useState<boolean | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -142,6 +146,7 @@ export default function ClientDetail() {
   }
 
   const hasApiConnection = Boolean((client as Client & { klaviyo_connected?: boolean }).klaviyo_connected);
+  const showKeyField = !(connectorsLinked ?? Boolean(client.connectors_brand_id));
 
   const handleSaveApiKey = async () => {
     if (!client || !newApiKey.trim()) return;
@@ -659,9 +664,16 @@ export default function ClientDetail() {
           </div>
 
           <div className="space-y-6">
+            <ConnectorsAccess
+              clientId={client.id}
+              onLinkedChange={setConnectorsLinked}
+              onFlags={flags => setClient(prev => (prev ? { ...prev, ...flags } : prev))}
+            />
+
+            {showKeyField && (
             <div className="bg-white rounded-xl p-5 card-shadow">
               <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-                <h3 className="text-sm font-semibold text-gray-900">API Connection</h3>
+                <h3 className="text-sm font-semibold text-gray-900">Klaviyo API key</h3>
                 <KlaviyoApiKeyHelpTrigger className="inline-flex w-fit shrink-0 items-center gap-1.5 text-xs font-medium text-brand-primary transition-colors hover:text-brand-primary-dark hover:underline" />
               </div>
               <div className="flex items-center gap-2 mb-3">
@@ -721,6 +733,7 @@ export default function ClientDetail() {
                 </button>
               )}
             </div>
+            )}
 
             <div className="bg-white rounded-xl p-5 card-shadow">
               <h3 className="text-sm font-semibold text-gray-900 mb-3">Quick Stats</h3>

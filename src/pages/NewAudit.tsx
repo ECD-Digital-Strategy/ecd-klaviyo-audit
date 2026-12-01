@@ -166,7 +166,10 @@ export default function NewAudit({ asModal }: NewAuditProps) {
   const autoPagesRef = useRef({ product: '', collection: '' });
 
   const selectedClient = form.clientId ? clients.find(c => c.id === form.clientId) : undefined;
-  const hasSavedKlaviyoConnection = Boolean((selectedClient as any)?.klaviyo_connected);
+  // A client linked to an ECD Connectors brand reads Klaviyo through it: no key is pasted for it here, and the audit
+  // says in words if its connection there needs attention.
+  const linkedToConnectors = Boolean(selectedClient?.connectors_brand_id);
+  const hasSavedKlaviyoConnection = Boolean((selectedClient as any)?.klaviyo_connected) || linkedToConnectors;
   const hasSavedShopifyConnection = Boolean(selectedClient?.shopify_connected);
 
   const steps = auditType === 'web' ? WEB_STEPS : KLAVIYO_STEPS;
@@ -546,9 +549,9 @@ export default function NewAudit({ asModal }: NewAuditProps) {
       await createAuditSections(audit.id, [...WEB_AUDIT_SECTION_KEYS]);
 
       // The store is normally connected on the previous step, either by installing
-      // the app here or in the promo calendar. This is the last-chance pickup for
-      // a store that exists in the promo calendar but was never linked to this
-      // client, so coming straight back from there still works.
+      // the app here or through ECD Connectors. This is the last-chance pickup for
+      // a store ECD Connectors holds for this client's brand but that was never
+      // linked to this client, so coming straight back from there still works.
       const canTryPromoPickup = Boolean(form.shopifyDomain.trim()) && !proceedWithoutStore;
       if (!hasSavedShopifyConnection && !storeConnected && canTryPromoPickup) {
         // Non-fatal. The audit and its sections already exist by this point, and
@@ -863,7 +866,9 @@ export default function NewAudit({ asModal }: NewAuditProps) {
             <h2 className="text-lg font-semibold text-gray-900">API Connection</h2>
             {hasSavedKlaviyoConnection ? (
               <div className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-100 px-4 py-3 rounded-lg">
-                This client is already connected to Klaviyo. We’ll use the saved connection automatically.
+                {linkedToConnectors
+                  ? 'This client’s Klaviyo comes from ECD Connectors. We’ll use that connection automatically; connect or reconnect it from the client page.'
+                  : 'This client is already connected to Klaviyo. We’ll use the saved connection automatically.'}
               </div>
             ) : (
             <div>
