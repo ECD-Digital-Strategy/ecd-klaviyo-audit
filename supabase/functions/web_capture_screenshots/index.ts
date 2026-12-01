@@ -294,10 +294,15 @@ async function seed(
 
   // Detection precedence: manual input > Shopify Admin > public storefront JSON >
   // homepage HTML regex. Each source fills whatever the previous left unresolved.
+  // A detected variant belongs to the product that source detected. Use it for the cart only when that IS the
+  // product page this audit covers: otherwise the cart holds a different item from the product page (2026-12-01:
+  // Tatcha's product page was pinned to a bestseller and the cart still added the store's first product, the
+  // e-gift card). Without a matching variant the capture reads one off the product page itself.
+  const sameProduct = (detected?: string) => Boolean(product && detected && normalizeUrl(detected) === product);
   const viaShopify = await detectFromShopify(sb, clientId, origin);
   if (!product && viaShopify.product) product = normalizeUrl(viaShopify.product);
   if (!collection && viaShopify.collection) collection = normalizeUrl(viaShopify.collection);
-  if (viaShopify.variantId) variantId = viaShopify.variantId;
+  if (viaShopify.variantId && sameProduct(viaShopify.product)) variantId = viaShopify.variantId;
 
   // Public storefront JSON works without a Shopify connection and, crucially,
   // yields a variant id to populate the cart.
@@ -305,7 +310,7 @@ async function seed(
     const viaStore = await detectFromStorefront(origin);
     if (!product && viaStore.product) product = normalizeUrl(viaStore.product);
     if (!collection && viaStore.collection) collection = normalizeUrl(viaStore.collection);
-    if (!variantId && viaStore.variantId) variantId = viaStore.variantId;
+    if (!variantId && viaStore.variantId && sameProduct(viaStore.product)) variantId = viaStore.variantId;
   }
 
   if (!product || !collection) {
