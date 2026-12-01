@@ -11,11 +11,11 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { hasCronSecret, isServiceRoleAuthorization, requireStaffUserId } from "../_shared/auth.ts";
-import { decryptString } from "../_shared/crypto.ts";
+import { klaviyoAuthFor, shopifyAccessFor } from "../_shared/client-credentials.ts";
 import { createLlmClient, type LlmTool } from "../_shared/llm-adapter.ts";
 import { sanitizeDashDeep } from "../_shared/dash.ts";
 import { KLAVIYO_BASE, KLAVIYO_REVISION } from "../_shared/klaviyo-api.ts";
-import { exchangeClientCredentials, normalizeShopDomain, shopifyRest } from "../_shared/shopify-api.ts";
+import { shopifyRest } from "../_shared/shopify-api.ts";
 import { fetchSessions } from "../_shared/shopify-sessions.ts";
 import {
   buildDirectMailPlan,
@@ -60,7 +60,7 @@ type Sb = SupabaseClient;
 /** Average order value from the conversion metric, over a fixed window. Asks
  * Klaviyo for count and sum together so the two cannot disagree. */
 async function readAov(
-  apiKey: string,
+  klaviyoAuth: string,
   revision: string,
   metricId: string,
   timezone: string,
@@ -74,7 +74,7 @@ async function readAov(
       headers: {
         accept: "application/json",
         "content-type": "application/json",
-        authorization: `Klaviyo-API-Key ${apiKey}`,
+        authorization: klaviyoAuth,
         revision,
       },
       body: JSON.stringify({
@@ -116,31 +116,20 @@ async function readAov(
   }
 }
 
+/** The store and token, from ECD Connectors or the stored connection (client-credentials.ts); null without one. */
 async function shopifyAccess(sb: Sb, clientId: string) {
-  const [{ data: conn }, { data: sec }] = await Promise.all([
-    sb.from("shopify_connections").select("shop_domain, auth_method, app_client_id").eq("client_id", clientId).maybeSingle(),
-    sb.from("client_secrets").select("shopify_admin_token_ciphertext, shopify_admin_token_iv").eq("client_id", clientId).maybeSingle(),
-  ]);
-  const shopDomain = normalizeShopDomain(conn?.shop_domain ?? "");
-  if (!shopDomain || !sec?.shopify_admin_token_ciphertext || !sec?.shopify_admin_token_iv) return null;
   try {
-    const stored = await decryptString(sec.shopify_admin_token_ciphertext, sec.shopify_admin_token_iv);
-    if (conn?.auth_method === "client_credentials") {
-      const grant = await exchangeClientCredentials(shopDomain, conn.app_client_id ?? "", stored);
-      if (!grant.ok) return null;
-      return { shopDomain, token: grant.token };
-    }
-    return { shopDomain, token: stored };
+    const access = await shopifyAccessFor(sb, clientId);
+    return access.ok ? { shopDomain: access.domain, token: access.token } : null;
   } catch {
     return null;
   }
 }
 
 async function collectInputs(sb: Sb, auditId: string, clientId: string, context: Record<string, unknown> | null) {
-  const [rollupRes, kconnRes, secRes, flowsRes, segRes, tplRes] = await Promise.all([
+  const [rollupRes, kconnRes, flowsRes, segRes, tplRes] = await Promise.all([
     sb.from("klaviyo_reporting_rollups").select("computed").eq("audit_id", auditId).eq("timeframe_key", "last_30_days").maybeSingle(),
     sb.from("klaviyo_connections").select("conversion_metric_id, timezone, preferred_currency, revision").eq("client_id", clientId).maybeSingle(),
-    sb.from("client_secrets").select("klaviyo_private_key_ciphertext, klaviyo_private_key_iv").eq("client_id", clientId).maybeSingle(),
     sb.from("audit_sections").select("section_details").eq("audit_id", auditId).eq("section_key", "flows").maybeSingle(),
     sb.from("audit_sections").select("section_details").eq("audit_id", auditId).eq("section_key", "segmentation").maybeSingle(),
     sb.from("revenue_opportunity_templates").select("*").eq("slug", DIRECT_MAIL_TEMPLATE_SLUG).maybeSingle(),
@@ -153,10 +142,10 @@ async function collectInputs(sb: Sb, auditId: string, clientId: string, context:
   // no AOV, and the gate says so rather than guessing.
   let aov: { aov: number | null; orders: number | null } = { aov: null, orders: null };
   const metricId = String(kconnRes.data?.conversion_metric_id ?? "").trim();
-  if (metricId && secRes.data?.klaviyo_private_key_ciphertext && secRes.data?.klaviyo_private_key_iv) {
+  if (metricId) {
     try {
-      const apiKey = await decryptString(secRes.data.klaviyo_private_key_ciphertext, secRes.data.klaviyo_private_key_iv);
-      aov = await readAov(apiKey, String(kconnRes.data?.revision ?? KLAVIYO_REVISION), metricId, String(kconnRes.data?.timezone ?? "UTC"));
+      const klaviyoAuth = (await klaviyoAuthFor(sb, clientId)).header;
+      aov = await readAov(klaviyoAuth, String(kconnRes.data?.revision ?? KLAVIYO_REVISION), metricId, String(kconnRes.data?.timezone ?? "UTC"));
     } catch { /* recorded as unknown */ }
   }
 

@@ -2,7 +2,8 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireStaffUserId } from "../_shared/auth.ts";
 import { encryptString } from "../_shared/crypto.ts";
-import { normalizeShopDomain, shopifyRest, mapShopifyErrorCode, exchangeClientCredentials, fetchInstalledAppToken, SHOPIFY_API_VERSION } from "../_shared/shopify-api.ts";
+import { normalizeShopDomain, shopifyRest, mapShopifyErrorCode, exchangeClientCredentials, SHOPIFY_API_VERSION } from "../_shared/shopify-api.ts";
+import { connectorsStoreFor, setClientBrand } from "../_shared/client-credentials.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -30,6 +31,66 @@ function assertServiceClient() {
   return createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+/**
+ * "Use this connection": the store ECD Connectors already holds for this client's brand. The client is linked to its
+ * brand (its existing link, else the one brand on its website) and reads the store through ECD Connectors from then on.
+ * No token is stored here and no shopify_connections row is written: the credentials stay in ECD Connectors.
+ */
+async function linkConnectorsStore(clientId: string, websiteUrl: string | null, correlationId: string): Promise<Response> {
+  const sb = assertServiceClient();
+  const { data: client, error: clientErr } = await sb.from("clients")
+    .select("id, connectors_brand_id, is_outreach, website_url")
+    .eq("id", clientId)
+    .maybeSingle();
+  if (clientErr) throw clientErr;
+  if (!client) return json({ ok: false, correlationId, error: { code: "not_found", message: "Client not found" } }, { status: 404 });
+  if (!client.connectors_brand_id && client.is_outreach) {
+    return json({
+      ok: false,
+      correlationId,
+      error: { code: "outreach_client", message: "An outreach prospect is not linked to ECD Connectors. Connect the store with its own app instead." },
+    }, { status: 200 });
+  }
+
+  const store = await connectorsStoreFor(client.connectors_brand_id ?? null, (websiteUrl ?? "").trim() || client.website_url);
+  if (!store.ok) return json({ ok: false, correlationId, error: { code: "not_installed", message: store.message } }, { status: 200 });
+
+  const shopRes = await shopifyRest(store.domain, store.token, "/shop.json");
+  if (!shopRes.ok) {
+    return json(
+      { ok: false, correlationId, error: { code: mapShopifyErrorCode(shopRes.status), message: "Shop lookup through ECD Connectors failed", status: shopRes.status } },
+      { status: 200 },
+    );
+  }
+
+  if (client.connectors_brand_id !== store.brandId) {
+    const linked = await setClientBrand(sb, clientId, store.brandId);
+    if (!linked.ok) return json({ ok: false, correlationId, error: { code: "client_exists", message: linked.message } }, { status: 200 });
+  }
+
+  const shop = shopRes.body?.shop ?? null;
+  const primaryDomain = shop?.domain ? `https://${shop.domain}` : null;
+  const patch: Record<string, unknown> = { shopify_connected: true };
+  if (primaryDomain && !(client.website_url ?? "").trim()) patch.website_url = primaryDomain;
+  const { error: flagErr } = await sb.from("clients").update(patch).eq("id", clientId);
+  if (flagErr) throw new Error(`Could not mark the client connected: ${flagErr.message}`);
+
+  return json({
+    ok: true,
+    correlationId,
+    source: "connectors",
+    shop: {
+      id: shop?.id != null ? String(shop.id) : null,
+      name: shop?.name ?? null,
+      domain: store.domain,
+      primaryDomain,
+      currency: shop?.currency ?? null,
+      timezone: shop?.iana_timezone ?? shop?.timezone ?? null,
+      planName: shop?.plan_display_name ?? shop?.plan_name ?? null,
+    },
+  }, { status: 200 });
 }
 
 serve(async (req) => {
@@ -61,34 +122,21 @@ serve(async (req) => {
     if (!clientId) {
       return json({ ok: false, error: { code: "bad_request", message: "Missing client_id" }, correlationId }, { status: 400 });
     }
+    if (useInstalledApp) return await linkConnectorsStore(clientId, input.website_url ?? null, correlationId);
     if (!shopDomain) {
       return json({ ok: false, error: { code: "bad_request", message: "Enter a valid *.myshopify.com store domain" }, correlationId }, { status: 400 });
     }
-    if (!(appClientId && appClientSecret) && !legacyToken && !useInstalledApp) {
+    if (!(appClientId && appClientSecret) && !legacyToken) {
       return json({ ok: false, error: { code: "bad_request", message: "Provide a Shopify Client ID and Client secret" }, correlationId }, { status: 400 });
     }
 
     // Determine the auth method and get an access token to verify + read shop
-    // metadata. Options: reuse the offline token from the already-installed
-    // promo-calendar app (installed_app), a Dev Dashboard client_credentials
-    // grant (same-org only), or a pasted legacy admin token. installed_app and
-    // legacy both persist a static admin token; client_credentials persists the
-    // app secret and re-exchanges each run.
-    let authMethod = appClientId && appClientSecret ? "client_credentials" : "admin_token";
+    // metadata: a Dev Dashboard client_credentials grant (same-org only), or a
+    // pasted legacy admin token. Legacy persists a static admin token;
+    // client_credentials persists the app secret and re-exchanges each run.
+    const authMethod = appClientId && appClientSecret ? "client_credentials" : "admin_token";
     let accessToken = legacyToken;
-    if (useInstalledApp) {
-      authMethod = "admin_token";
-      let token: string | null;
-      try {
-        token = await fetchInstalledAppToken(shopDomain, input.website_url);
-      } catch (e) {
-        return json({ ok: false, correlationId, error: { code: "config_missing", message: e instanceof Error ? e.message : "Installed-app lookup failed." } }, { status: 200 });
-      }
-      if (!token) {
-        return json({ ok: false, correlationId, error: { code: "not_installed", message: `No token found for ${shopDomain} in the promo calendar app. Connect this store there first, then retry.` } }, { status: 200 });
-      }
-      accessToken = token;
-    } else if (authMethod === "client_credentials") {
+    if (authMethod === "client_credentials") {
       const grant = await exchangeClientCredentials(shopDomain, appClientId, appClientSecret);
       if (!grant.ok) {
         return json(
