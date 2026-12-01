@@ -637,7 +637,10 @@ export default async ({ page, context }) => {
           latest = now;
           if (now && last && now.sig === last.sig) {
             stableFor += 1;
-            if (stableFor >= 2) return { rect: now.best, ms: Date.now() - startedAt, settled: true };
+            // Nothing on screen yet is not "settled": a slow theme has not started its slide. Tatcha's phone drawer
+            // was still off screen after the 2.2s wait, two empty probes read as settled, and the shot caught it
+            // mid-slide (2026-12-01). Give an empty screen about a second more before believing it.
+            if (stableFor >= (now.best ? 2 : 6)) return { rect: now.best, ms: Date.now() - startedAt, settled: true };
           } else {
             stableFor = 0;
           }
@@ -724,6 +727,26 @@ export default async ({ page, context }) => {
         try { await page.goto(new URL("/cart", url).href, { waitUntil: "networkidle2", timeout: 30000 }); } catch (e) {}
         await page.evaluate(sweep).catch(() => {});
         await page.evaluate(sweepPopups).catch(() => {});
+        // Some themes have no /cart page: they redirect to the homepage and open the drawer there (Tatcha,
+        // 2026-12-01). Shooting 1.2s later caught that drawer mid-slide, so wait for it like a clicked one.
+        let onCartPage = false;
+        try { onCartPage = /^\\/cart(\\/|$)/.test(new URL(page.url()).pathname); } catch (e) {}
+        if (!onCartPage) {
+          const settle = await settleDrawer();
+          if (settle.rect && settle.rect.coverage >= 0.6) {
+            drawerOpen = true;
+            cartDrawer = {
+              left: settle.rect.left,
+              width: settle.rect.width,
+              coverage: Math.round(settle.rect.coverage * 100) / 100,
+              cls: settle.rect.cls,
+              txt: settle.rect.txt,
+              settled: settle.settled,
+              waited_ms: settle.ms,
+            };
+            await new Promise((r) => setTimeout(r, 400));
+          }
+        }
       }
     } catch (e) {}
   }
