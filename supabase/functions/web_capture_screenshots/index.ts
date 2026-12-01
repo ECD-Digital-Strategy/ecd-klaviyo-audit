@@ -398,7 +398,9 @@ async function seed(
         raw: row.raw,
         screenshot_url: null,
         screenshot_path: null,
-        elements: null,
+        // NOT NULL (default '[]'): a null here failed every reset re-run of an existing audit with an opaque
+        // "Unknown error" (found 2026-12-01 re-running Tatcha's product page).
+        elements: [],
         error_message: null,
         // fetched_at is NOT NULL in the live table, so "start again" is now (a null
         // made every re-capture of an existing audit fail). The stall nudge reads the
