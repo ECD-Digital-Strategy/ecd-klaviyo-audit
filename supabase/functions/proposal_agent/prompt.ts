@@ -27,6 +27,7 @@ export type AgentSnapshot = {
     /** SERVICE CATALOG slug the line sells, or null for a custom line (2026-12-01). */
     catalog_slug?: string | null;
     custom_reason?: string | null;
+    ad_spend_band?: string | null;
   }>;
 } | null;
 

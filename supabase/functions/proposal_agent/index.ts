@@ -204,7 +204,7 @@ serve(async (req) => {
       // The service catalog every line picks from (2026-12-01). Unreadable: no catalog rules and no catalog check.
       readServiceCatalog(sb).catch(() => null as CatalogService[] | null),
     ]);
-    const catalogSlugs = catalog && catalog.length ? new Set(catalog.map((c) => c.slug)) : undefined;
+    const catalogIndex = catalog && catalog.length ? new Map(catalog.map((c) => [c.slug, c])) : undefined;
 
     const system = buildSystemPrompt({
       mode,
@@ -412,13 +412,13 @@ serve(async (req) => {
       if (turn.name === "ask_user") {
         validation = validateQuestion(turn.input);
       } else if (turn.name === "propose_draft") {
-        validation = validateDraft(turn.input, { catalogSlugs });
+        validation = validateDraft(turn.input, { catalog: catalogIndex });
       } else {
         validation = validateEditSet(turn.input, {
           blockKeys: new Set((snapshot?.proposal.content_blocks ?? []).map((b) => b.key)),
           itemIds: new Set((snapshot?.line_items ?? []).map((li) => li.id)),
           contractSlugs: new Set(contracts.map((c) => c.slug)),
-          catalogSlugs,
+          catalog: catalogIndex,
           truncatedBlockKeys: new Set(
             (snapshot?.proposal.content_blocks ?? []).filter((b) => b.truncated).map((b) => b.key),
           ),

@@ -19,7 +19,11 @@ const LINE_ITEM_SCHEMA = {
     catalog_slug: {
       type: ["string", "null"],
       description:
-        "The SERVICE CATALOG slug this line sells (you may rename the line for the client; the slug keeps the link). null only when no catalog service fits, and then custom_reason is required.",
+        "The SERVICE CATALOG key this line sells (you may rename the line for the client; the slug keeps the link). null only when no catalog service fits, and then custom_reason is required.",
+    },
+    ad_spend_band: {
+      type: ["string", "null"],
+      description: "Paid ads items priced by ad-spend band only: the band matching the client's monthly ad spend, copied exactly from that item's list (e.g. \"band:5K-10K\"). null when unknown or not a banded item.",
     },
     custom_reason: {
       type: ["string", "null"],

@@ -53,6 +53,12 @@ export type AgentDraftLineItem = {
   /** The SERVICE CATALOG slug the line sells (2026-12-01), or null for a custom line with custom_reason. */
   catalog_slug?: string | null;
   custom_reason?: string | null;
+  /** Paid ads only: the ad-spend band the line is priced by (e.g. "band:5K-10K"). */
+  ad_spend_band?: string | null;
+  /** Stamped by the server for a Hub catalog pick (2026-12-02): what Chronos matches on, and the invoicing department. */
+  catalog_item_key?: string | null;
+  template_version_id?: string | null;
+  xero_service_key?: string | null;
 };
 
 export type AgentDiscount = {
@@ -207,8 +213,9 @@ export function buildSnapshot(proposal: Proposal, lineItems: ProposalLineItem[])
       monthly_label: li.monthly_label,
       display_order: li.display_order,
       optional: Boolean(li.optional),
-      catalog_slug: li.template_slug ?? null,
+      catalog_slug: li.catalog_item_key ?? li.template_slug ?? null,
       custom_reason: li.custom_reason ?? null,
+      ad_spend_band: li.option_key ?? null,
     })),
   };
 }
@@ -240,16 +247,42 @@ async function catalogBySlug(): Promise<Map<string, RevenueOpportunityTemplate>>
  * (it was edited meanwhile) links nothing rather than a broken link.
  */
 export function catalogLineFields(
-  item: Pick<AgentDraftLineItem, 'catalog_slug' | 'custom_reason' | 'one_time_price' | 'monthly_price'>,
+  item: Pick<
+    AgentDraftLineItem,
+    | 'catalog_slug'
+    | 'custom_reason'
+    | 'one_time_price'
+    | 'monthly_price'
+    | 'ad_spend_band'
+    | 'catalog_item_key'
+    | 'template_version_id'
+    | 'xero_service_key'
+  >,
   catalog: Map<string, RevenueOpportunityTemplate>,
 ): Partial<ProposalLineItem> {
+  // A Hub catalog pick (2026-12-02, Zak's line item matching): the server checked the key and stamped the template
+  // version and department, so Chronos matches the line exactly and never guesses. No local template link.
+  if (item.catalog_item_key) {
+    return {
+      template_slug: null,
+      catalog_item_key: item.catalog_item_key,
+      template_version_id: item.template_version_id ?? null,
+      option_key: item.ad_spend_band ?? null,
+      custom_reason: null,
+      ...(item.xero_service_key ? { xero_service_key: item.xero_service_key } : {}),
+    };
+  }
   const tpl = item.catalog_slug ? catalog.get(item.catalog_slug) : undefined;
   if (!tpl) {
     const reason = typeof item.custom_reason === 'string' ? sanitizeCopy(item.custom_reason).trim() : '';
-    return { template_slug: null, custom_reason: reason || null };
+    return { template_slug: null, catalog_item_key: null, template_version_id: null, option_key: null, custom_reason: reason || null };
   }
+  // The local catalog (the Hub could not be read): the old template link.
   return {
     template_slug: tpl.slug,
+    catalog_item_key: null,
+    template_version_id: null,
+    option_key: null,
     custom_reason: null,
     ...(tpl.xero_service_key ? { xero_service_key: tpl.xero_service_key } : {}),
     ...(tpl.xero_item_one_time && item.one_time_price != null ? { xero_item_one_time: tpl.xero_item_one_time } : {}),
@@ -712,6 +745,10 @@ export async function applyEditSet(
       Object.assign(clean, catalogLineFields({
         catalog_slug: patch.catalog_slug ?? null,
         custom_reason: patch.custom_reason ?? null,
+        ad_spend_band: patch.ad_spend_band ?? null,
+        catalog_item_key: patch.catalog_item_key ?? null,
+        template_version_id: patch.template_version_id ?? null,
+        xero_service_key: patch.xero_service_key ?? null,
         one_time_price: 'one_time_price' in patch ? patch.one_time_price ?? null : current?.one_time_price ?? null,
         monthly_price: 'monthly_price' in patch ? patch.monthly_price ?? null : current?.monthly_price ?? null,
       }, await catalogBySlug()));

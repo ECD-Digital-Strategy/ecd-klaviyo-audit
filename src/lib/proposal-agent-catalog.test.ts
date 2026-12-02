@@ -16,6 +16,9 @@ describe('catalogLineFields', () => {
   it('links a catalog line and copies the Xero coding for the prices it has', () => {
     expect(catalogLineFields({ catalog_slug: 'full-impl', custom_reason: null, one_time_price: 5000, monthly_price: null }, catalog)).toEqual({
       template_slug: 'full-impl',
+      catalog_item_key: null,
+      template_version_id: null,
+      option_key: null,
       custom_reason: null,
       xero_service_key: 'retention',
       xero_item_one_time: '1222',
@@ -30,6 +33,9 @@ describe('catalogLineFields', () => {
   it('a custom line keeps its reason and no link', () => {
     expect(catalogLineFields({ catalog_slug: null, custom_reason: 'One-off video — holiday', one_time_price: 900, monthly_price: null }, catalog)).toEqual({
       template_slug: null,
+      catalog_item_key: null,
+      template_version_id: null,
+      option_key: null,
       custom_reason: 'One-off video, holiday',
     });
   });
@@ -41,8 +47,30 @@ describe('catalogLineFields', () => {
   it('a catalog item with no Xero items still links and sets the department', () => {
     expect(catalogLineFields({ catalog_slug: 'web-hours', one_time_price: 150, monthly_price: null }, catalog)).toEqual({
       template_slug: 'web-hours',
+      catalog_item_key: null,
+      template_version_id: null,
+      option_key: null,
       custom_reason: null,
       xero_service_key: 'website',
+    });
+  });
+});
+
+// The Hub catalog (2026-12-02, Zak's line item matching): the server stamps the key, template version and department.
+describe('catalogLineFields with a Hub pick', () => {
+  it('saves what Chronos matches on, the band and the department, and no local template link', () => {
+    expect(catalogLineFields({
+      catalog_slug: 'paid_social', catalog_item_key: 'paid_social', template_version_id: 'v-ps', ad_spend_band: 'band:5K-10K',
+      xero_service_key: 'paid_ads', custom_reason: null, one_time_price: null, monthly_price: 2000,
+    }, catalog)).toEqual({
+      template_slug: null, catalog_item_key: 'paid_social', template_version_id: 'v-ps', option_key: 'band:5K-10K',
+      custom_reason: null, xero_service_key: 'paid_ads',
+    });
+  });
+
+  it('a custom line clears every catalog field and keeps its reason', () => {
+    expect(catalogLineFields({ catalog_slug: null, custom_reason: 'one-off shoot', one_time_price: 900, monthly_price: null }, catalog)).toEqual({
+      template_slug: null, catalog_item_key: null, template_version_id: null, option_key: null, custom_reason: 'one-off shoot',
     });
   });
 });

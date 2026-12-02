@@ -1,5 +1,6 @@
 import { normalizeToArray } from "../_shared/tool-payload.ts";
 import { impliesOptional } from "./line-optional.ts";
+import type { CatalogService } from "./catalog.ts";
 
 // Hand-rolled validation + copy sanitizing for agent payloads.
 
@@ -58,28 +59,51 @@ function isNegative(v: unknown): boolean {
 // ask_user validation is shared with the document assistant.
 export { validateQuestion } from "../_shared/ask-user.ts";
 
+/** The catalog the assistant picks from, by key (proposal_agent/catalog.ts). */
+export type CatalogIndex = Map<string, CatalogService>;
+
 /**
- * The catalog link (2026-12-01): a line names a SERVICE CATALOG slug, or is custom (catalog_slug null) with a reason.
- * Without a loaded catalog (slugs undefined) nothing is checked, so a catalog read failure never blocks a draft.
+ * The catalog link (2026-12-01): a line names a SERVICE CATALOG key, or is custom (catalog_slug null) with a reason.
+ * Without a loaded catalog nothing is checked, so a catalog read failure never blocks a draft.
+ * 2026-12-02 (Hub catalog): a Hub item also stamps the line with what Chronos matches on (catalog_item_key, the
+ * template version it is priced on) and the department invoicing codes it by, and checks a paid line's ad-spend band.
  */
-function catalogError(item: any, label: string, slugs: Set<string> | undefined): string | null {
-  if (!slugs) return null;
+function catalogError(item: any, label: string, catalog: CatalogIndex | undefined): string | null {
+  if (!catalog) return null;
   if (isStr(item.catalog_slug) && !item.catalog_slug.trim()) item.catalog_slug = null;
+  if (isStr(item.ad_spend_band) && !item.ad_spend_band.trim()) item.ad_spend_band = null;
   if (item.catalog_slug != null) {
-    if (!isStr(item.catalog_slug) || !slugs.has(item.catalog_slug.trim())) {
-      return `${label}.catalog_slug "${String(item.catalog_slug)}" is not in the SERVICE CATALOG. Use one of its slugs exactly, or null with a custom_reason.`;
+    const key = isStr(item.catalog_slug) ? item.catalog_slug.trim() : "";
+    const service = catalog.get(key);
+    if (!service) {
+      return `${label}.catalog_slug "${String(item.catalog_slug)}" is not in the SERVICE CATALOG. Use one of its keys exactly, or null with a custom_reason.`;
     }
-    item.catalog_slug = item.catalog_slug.trim();
+    item.catalog_slug = key;
     item.custom_reason = null;
+    if (service.source === "hub") {
+      if (item.ad_spend_band != null) {
+        if (!service.bands.length) {
+          item.ad_spend_band = null;
+        } else if (!isStr(item.ad_spend_band) || !service.bands.includes(item.ad_spend_band.trim())) {
+          return `${label}.ad_spend_band "${String(item.ad_spend_band)}" is not one of ${key}'s bands (${service.bands.join(", ")}). Copy one exactly, or null if the spend is unknown.`;
+        } else {
+          item.ad_spend_band = item.ad_spend_band.trim();
+        }
+      }
+      item.catalog_item_key = key;
+      item.template_version_id = service.template_version_id;
+      if (service.xero_service_key) item.xero_service_key = service.xero_service_key;
+    }
     return null;
   }
+  item.ad_spend_band = null;
   if (!isStr(item.custom_reason) || !item.custom_reason.trim()) {
-    return `${label}: set catalog_slug to the SERVICE CATALOG service this line sells, or, only if none fits, leave it null and give custom_reason (one short line on why).`;
+    return `${label}: set catalog_slug to the SERVICE CATALOG item this line sells, or, only if none fits, leave it null and give custom_reason (one short line on why).`;
   }
   return null;
 }
 
-function validateLineItem(item: any, label: string, catalogSlugs?: Set<string>): string | null {
+function validateLineItem(item: any, label: string, catalog?: CatalogIndex): string | null {
   if (!item || typeof item !== "object") return `${label} must be an object`;
   if (!isStr(item.name) || !item.name.trim()) return `${label}.name is required`;
   if (!isStr(item.description)) return `${label}.description must be a string`;
@@ -95,7 +119,7 @@ function validateLineItem(item: any, label: string, catalogSlugs?: Set<string>):
   if (item.one_time_price == null && item.monthly_price == null) {
     return `${label} needs at least one of one_time_price or monthly_price`;
   }
-  const cErr = catalogError(item, label, catalogSlugs);
+  const cErr = catalogError(item, label, catalog);
   if (cErr) return cErr;
   // A line named "Optional ..." is always optional (never flipped back to false).
   if (impliesOptional(item.name)) item.optional = true;
@@ -115,7 +139,7 @@ function validateDiscount(d: any): string | null {
   return null;
 }
 
-export function validateDraft(input: any, ctx: { catalogSlugs?: Set<string> } = {}): ValidationResult<any> {
+export function validateDraft(input: any, ctx: { catalog?: CatalogIndex } = {}): ValidationResult<any> {
   if (!input || typeof input !== "object") return { ok: false, error: "propose_draft input must be an object" };
   if (!isStr(input.title) || !input.title.trim()) return { ok: false, error: "title is required" };
   if (!isStr(input.summary) || !input.summary.trim()) return { ok: false, error: "summary is required" };
@@ -132,7 +156,7 @@ export function validateDraft(input: any, ctx: { catalogSlugs?: Set<string> } = 
     return { ok: false, error: "line_items must be a non-empty array" };
   }
   for (let i = 0; i < input.line_items.length; i++) {
-    const err = validateLineItem(input.line_items[i], `line_items[${i}]`, ctx.catalogSlugs);
+    const err = validateLineItem(input.line_items[i], `line_items[${i}]`, ctx.catalog);
     if (err) return { ok: false, error: err };
   }
   const dErr = validateDiscount(input.discount);
@@ -181,8 +205,8 @@ export function validateEditSet(
     contractSlugs: Set<string>;
     /** Blocks sent cut short (truncated: true in the snapshot): their content must not be replaced. */
     truncatedBlockKeys?: Set<string>;
-    /** SERVICE CATALOG slugs (2026-12-01); undefined skips the catalog check. */
-    catalogSlugs?: Set<string>;
+    /** The SERVICE CATALOG by key (2026-12-01); undefined skips the catalog check. */
+    catalog?: CatalogIndex;
   },
 ): ValidationResult<any> {
   if (!input || typeof input !== "object") return { ok: false, error: "propose_edits input must be an object" };
@@ -241,7 +265,7 @@ export function validateEditSet(
         }
         break;
       case "add_line_item": {
-        const err = validateLineItem(o.item, `${label}.item`, ctx.catalogSlugs);
+        const err = validateLineItem(o.item, `${label}.item`, ctx.catalog);
         if (err) return { ok: false, error: err };
         break;
       }
@@ -263,7 +287,7 @@ export function validateEditSet(
         }
         // A changed catalog link: a real slug, or null with a reason.
         if ("catalog_slug" in o.patch) {
-          const cErr = catalogError(o.patch, `${label}.patch`, ctx.catalogSlugs);
+          const cErr = catalogError(o.patch, `${label}.patch`, ctx.catalog);
           if (cErr) return { ok: false, error: cErr };
         }
         // Renamed to "Optional ...": the line becomes optional.
