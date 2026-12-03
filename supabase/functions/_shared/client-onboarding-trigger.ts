@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { familyKey } from "./xero-accounts.ts";
 
 // Hands every fully signed proposal to the Client Tracker (ct.ecdigitalstrategy.com).
 // A brand new client gets new-client onboarding: tracker row, pod confirmation, Drive
@@ -28,6 +29,12 @@ type LineItemRow = {
   one_time_price?: number | string | null;
   monthly_price?: number | string | null;
 };
+
+const DEPTS = new Set(["website", "retention", "paid_ads"]);
+function revenueDept(key: string | null | undefined): string | null {
+  const f = familyKey(key ?? null);
+  return f && DEPTS.has(f) ? f : null;
+}
 
 function price(v: number | string | null | undefined): number | null {
   if (v == null || v === "") return null;
@@ -87,7 +94,7 @@ export async function sendSignedProposalToTracker(
   if (ids.length) {
     const { data } = await sb
       .from("proposal_line_items")
-      .select("id, catalog_item_key, template_version_id, option_key, units, custom_reason")
+      .select("id, catalog_item_key, template_version_id, option_key, units, custom_reason, xero_service_key")
       .in("id", ids);
     for (const row of (data ?? []) as Array<Record<string, unknown>>) catalogById.set(String(row.id), row);
   }
@@ -119,6 +126,8 @@ export async function sendSignedProposalToTracker(
           ad_spend_band: (c?.option_key as string | null | undefined) ?? null,
           units: price(c?.units as number | string | null | undefined),
           custom_reason: (c?.custom_reason as string | null | undefined) ?? null,
+          // Website, retention or paid_ads: the invoicing family, the same three departments as Chronos.
+          revenue_dept: revenueDept(c?.xero_service_key as string | null | undefined),
         };
       }),
       earlier_signed: earlierSigned,
