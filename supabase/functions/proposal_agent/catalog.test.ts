@@ -97,3 +97,22 @@ Deno.test("catalogPrompt: lists keys, prices, per-unit prices and bands, with th
   assertStringIncludes(text, "set ad_spend_band");
   assertEquals(catalogPrompt([]), "");
 });
+
+Deno.test("units: kept for an item sold in units, dropped for one without, refused when not a positive number", () => {
+  const hours: CatalogIndex = new Map([
+    ["web_hours", hub({ slug: "web_hours", name: "Hourly web work", unit: "hours", one_time_price: null, price_per_unit: 175, template_version_id: "v-web", xero_service_key: "website" })],
+    ["tier_2", hub({ slug: "tier_2", name: "Klaviyo Tier 2", unit: null, price_kind: "monthly" })],
+  ]);
+  const ok = validateDraft(draft({ ...LINE, one_time_price: 3500, catalog_slug: "web_hours", units: 20 }), { catalog: hours });
+  assert(ok.ok);
+  if (ok.ok) assertEquals(ok.value.line_items[0].units, 20);
+  const dropped = validateDraft(draft({ ...LINE, monthly_price: 5500, one_time_price: null, catalog_slug: "tier_2", units: 3 }), { catalog: hours });
+  assert(dropped.ok);
+  if (dropped.ok) assertEquals(dropped.value.line_items[0].units, null);
+  const bad = validateDraft(draft({ ...LINE, catalog_slug: "web_hours", units: -2 }), { catalog: hours });
+  assert(!bad.ok);
+  if (!bad.ok) assertStringIncludes(bad.error, "units must be a positive number");
+  const custom = validateDraft(draft({ ...LINE, catalog_slug: null, custom_reason: "one-off", units: 5 }), { catalog: hours });
+  assert(custom.ok);
+  if (custom.ok) assertEquals(custom.value.line_items[0].units, null);
+});

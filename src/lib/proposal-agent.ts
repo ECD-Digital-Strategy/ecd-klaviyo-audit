@@ -55,6 +55,8 @@ export type AgentDraftLineItem = {
   custom_reason?: string | null;
   /** Paid ads only: the ad-spend band the line is priced by (e.g. "band:5K-10K"). */
   ad_spend_band?: string | null;
+  /** Items sold in units (2026-12-03): how many, e.g. 20 web hours. */
+  units?: number | null;
   /** Stamped by the server for a Hub catalog pick (2026-12-02): what Chronos matches on, and the invoicing department. */
   catalog_item_key?: string | null;
   template_version_id?: string | null;
@@ -216,6 +218,7 @@ export function buildSnapshot(proposal: Proposal, lineItems: ProposalLineItem[])
       catalog_slug: li.catalog_item_key ?? li.template_slug ?? null,
       custom_reason: li.custom_reason ?? null,
       ad_spend_band: li.option_key ?? null,
+      units: li.units ?? null,
     })),
   };
 }
@@ -254,6 +257,7 @@ export function catalogLineFields(
     | 'one_time_price'
     | 'monthly_price'
     | 'ad_spend_band'
+    | 'units'
     | 'catalog_item_key'
     | 'template_version_id'
     | 'xero_service_key'
@@ -268,6 +272,7 @@ export function catalogLineFields(
       catalog_item_key: item.catalog_item_key,
       template_version_id: item.template_version_id ?? null,
       option_key: item.ad_spend_band ?? null,
+      units: typeof item.units === 'number' && item.units > 0 ? item.units : null,
       custom_reason: null,
       ...(item.xero_service_key ? { xero_service_key: item.xero_service_key } : {}),
     };
@@ -275,7 +280,7 @@ export function catalogLineFields(
   const tpl = item.catalog_slug ? catalog.get(item.catalog_slug) : undefined;
   if (!tpl) {
     const reason = typeof item.custom_reason === 'string' ? sanitizeCopy(item.custom_reason).trim() : '';
-    return { template_slug: null, catalog_item_key: null, template_version_id: null, option_key: null, custom_reason: reason || null };
+    return { template_slug: null, catalog_item_key: null, template_version_id: null, option_key: null, units: null, custom_reason: reason || null };
   }
   // The local catalog (the Hub could not be read): the old template link.
   return {
@@ -746,6 +751,7 @@ export async function applyEditSet(
         catalog_slug: patch.catalog_slug ?? null,
         custom_reason: patch.custom_reason ?? null,
         ad_spend_band: patch.ad_spend_band ?? null,
+        units: patch.units ?? null,
         catalog_item_key: patch.catalog_item_key ?? null,
         template_version_id: patch.template_version_id ?? null,
         xero_service_key: patch.xero_service_key ?? null,

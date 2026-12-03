@@ -28,6 +28,7 @@ export type AgentSnapshot = {
     catalog_slug?: string | null;
     custom_reason?: string | null;
     ad_spend_band?: string | null;
+    units?: number | null;
   }>;
 } | null;
 

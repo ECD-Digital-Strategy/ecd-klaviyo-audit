@@ -21,6 +21,10 @@ const LINE_ITEM_SCHEMA = {
       description:
         "The SERVICE CATALOG key this line sells (you may rename the line for the client; the slug keeps the link). null only when no catalog service fits, and then custom_reason is required.",
     },
+    units: {
+      type: ["number", "null"],
+      description: "For catalog items sold in units (hours, flows, pages, launches, accounts, platforms): how many this line sells, e.g. 20 for 20 web hours. null for items without a unit.",
+    },
     ad_spend_band: {
       type: ["string", "null"],
       description: "Paid ads items priced by ad-spend band only: the band matching the client's monthly ad spend, copied exactly from that item's list (e.g. \"band:5K-10K\"). null when unknown or not a banded item.",

@@ -80,6 +80,13 @@ function catalogError(item: any, label: string, catalog: CatalogIndex | undefine
     }
     item.catalog_slug = key;
     item.custom_reason = null;
+    // Units (2026-12-03, Zak's fifth feed field): a positive number for an item sold in units, else nothing.
+    if (item.units != null) {
+      if (typeof item.units !== "number" || !Number.isFinite(item.units) || item.units <= 0) {
+        return `${label}.units must be a positive number (how many ${service.unit ?? "units"} the line sells) or null.`;
+      }
+      if (service.source === "hub" && !service.unit) item.units = null;
+    }
     if (service.source === "hub") {
       if (item.ad_spend_band != null) {
         if (!service.bands.length) {
@@ -97,6 +104,7 @@ function catalogError(item: any, label: string, catalog: CatalogIndex | undefine
     return null;
   }
   item.ad_spend_band = null;
+  item.units = null;
   if (!isStr(item.custom_reason) || !item.custom_reason.trim()) {
     return `${label}: set catalog_slug to the SERVICE CATALOG item this line sells, or, only if none fits, leave it null and give custom_reason (one short line on why).`;
   }

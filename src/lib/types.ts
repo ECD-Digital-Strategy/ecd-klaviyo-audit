@@ -513,6 +513,8 @@ export interface ProposalLineItem {
   template_version_id?: string | null;
   option_key?: string | null;
   custom_reason?: string | null;
+  /** Quantity in the catalog item's unit (2026-12-03), e.g. 20 web hours; null when the item has no unit. */
+  units?: number | null;
   /** Optional line (2026-10-30): the client chooses whether to add it when signing,
    * and it counts in no total until they do. */
   optional?: boolean;

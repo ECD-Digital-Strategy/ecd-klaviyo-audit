@@ -147,7 +147,8 @@ export function catalogPrompt(services: CatalogService[]): string {
     ].filter(Boolean).join(", ");
     const desc = (s.description ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
     const bands = s.bands.length ? ` Ad-spend bands: ${s.bands.join(", ")}.` : "";
-    return `- ${s.slug}: ${s.name}${prices ? ` [list price ${prices}]` : ""}${desc ? `. ${desc}` : ""}${bands}`;
+    const unit = s.unit ? ` Sold in ${s.unit}.` : "";
+    return `- ${s.slug}: ${s.name}${prices ? ` [list price ${prices}]` : ""}${desc ? `. ${desc}` : ""}${unit}${bands}`;
   });
   const hasBands = services.some((s) => s.bands.length);
   return [
@@ -161,6 +162,7 @@ export function catalogPrompt(services: CatalogService[]): string {
     hasBands
       ? "- A paid ads item priced by ad-spend band: set ad_spend_band to the band matching the client's monthly ad spend, copied exactly from that item's list. If the spend is unknown, leave it null rather than guess."
       : "",
+    "- An item sold in units (hours, flows, pages, launches...): set units to how many the line sells, from the user or the source (20 web hours: units 20). If it is not stated, work it out from the price only when the per-unit price makes it exact; otherwise leave units null. Items without a unit: units null.",
     "- The list price is a reference, not a rule: use the price the user or the source gives. Never invent a price because the catalog has one; ask if the price is unknown.",
   ].filter(Boolean).join("\n");
 }
