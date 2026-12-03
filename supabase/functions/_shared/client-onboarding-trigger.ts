@@ -21,6 +21,7 @@ type ProposalRow = {
 };
 
 type LineItemRow = {
+  id?: string;
   name: string;
   description?: string | null;
   // numeric columns can arrive as strings
@@ -78,6 +79,19 @@ export async function sendSignedProposalToTracker(
     hubspotCompanyId = (data as { hubspot_company_id?: string | null } | null)?.hubspot_company_id ?? null;
   }
 
+  // Each line's catalog pick (2026-12-03, Zak's line item matching slice 4): Hermes names the line's Asana section and
+  // tells the Hub which planner project it belongs to. Read here, not on the public page's query, which clients see
+  // (custom_reason is internal).
+  const catalogById = new Map<string, Record<string, unknown>>();
+  const ids = args.lineItems.map((li) => li.id).filter((id): id is string => Boolean(id));
+  if (ids.length) {
+    const { data } = await sb
+      .from("proposal_line_items")
+      .select("id, catalog_item_key, template_version_id, option_key, units, custom_reason")
+      .in("id", ids);
+    for (const row of (data ?? []) as Array<Record<string, unknown>>) catalogById.set(String(row.id), row);
+  }
+
   const contacts = [{ name: proposal.recipient_name ?? args.signerName, email: proposal.recipient_email ?? null }];
   const body = {
     action: "start",
@@ -92,12 +106,21 @@ export async function sendSignedProposalToTracker(
       website: proposal.client?.website_url ?? null,
       hubspot_company_id: hubspotCompanyId,
       contacts,
-      line_items: args.lineItems.map((li) => ({
-        name: li.name,
-        description: li.description ?? null,
-        one_time_price: price(li.one_time_price),
-        monthly_price: price(li.monthly_price),
-      })),
+      line_items: args.lineItems.map((li) => {
+        const c = li.id ? catalogById.get(li.id) : undefined;
+        return {
+          id: li.id ?? null,
+          name: li.name,
+          description: li.description ?? null,
+          one_time_price: price(li.one_time_price),
+          monthly_price: price(li.monthly_price),
+          item_key: (c?.catalog_item_key as string | null | undefined) ?? null,
+          template_version_id: (c?.template_version_id as string | null | undefined) ?? null,
+          ad_spend_band: (c?.option_key as string | null | undefined) ?? null,
+          units: price(c?.units as number | string | null | undefined),
+          custom_reason: (c?.custom_reason as string | null | undefined) ?? null,
+        };
+      }),
       earlier_signed: earlierSigned,
     },
   };
