@@ -107,6 +107,20 @@ async function linkedBrandId(sb: Sb, client: ClientRow, deps: CredentialDeps): P
 }
 
 /**
+ * Whether a pasted Klaviyo key or Shopify token must be refused for this client: it is (or, by its website, now becomes)
+ * linked to an ECD Connectors brand, so its credentials belong there. Returns the brand id to refuse with, or null for a
+ * prospect or a company ECD Connectors doesn't hold. If ECD Connectors can't be asked, an unlinked client is not refused.
+ * A stored key the client already has still reads until it is connected in ECD Connectors (klaviyoAuthFor).
+ */
+export async function connectorsBrandRefusingPaste(sb: Sb, clientId: string, deps: CredentialDeps = {}): Promise<string | null> {
+  return await linkedBrandId(sb, await readClient(sb, clientId), deps);
+}
+
+/** What a refused paste says: where the client's credentials live and how to connect them. */
+export const pasteRefusedMessage = (source: "Klaviyo" | "Shopify") =>
+  `This client is in ECD Connectors, so its ${source} credentials live there. Connect ${source} for it in ECD Connectors (on the client page, Copy Connect Link, or https://connectors.ecdigitalstrategy.com) instead of pasting a key.`;
+
+/**
  * The Authorization header value for the client's Klaviyo reads. inlineKey is a key just pasted for a client that
  * reads with a stored key: it is stored (encrypted) and used. Throws in words when there is nothing to read with, or
  * when the client's ECD Connectors Klaviyo connection needs attention.

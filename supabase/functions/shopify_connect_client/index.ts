@@ -3,7 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireStaffUserId } from "../_shared/auth.ts";
 import { encryptString } from "../_shared/crypto.ts";
 import { normalizeShopDomain, shopifyRest, mapShopifyErrorCode, exchangeClientCredentials, SHOPIFY_API_VERSION } from "../_shared/shopify-api.ts";
-import { connectorsStoreFor, setClientBrand } from "../_shared/client-credentials.ts";
+import { connectorsBrandRefusingPaste, connectorsStoreFor, pasteRefusedMessage, setClientBrand } from "../_shared/client-credentials.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -128,6 +128,10 @@ serve(async (req) => {
     }
     if (!(appClientId && appClientSecret) && !legacyToken) {
       return json({ ok: false, error: { code: "bad_request", message: "Provide a Shopify Client ID and Client secret" }, correlationId }, { status: 400 });
+    }
+    // A client in ECD Connectors reads its store from there ("Use this connection"); no secret is stored for it here.
+    if (await connectorsBrandRefusingPaste(assertServiceClient(), clientId)) {
+      return json({ ok: false, correlationId, error: { code: "connectors_client", message: pasteRefusedMessage("Shopify") } }, { status: 200 });
     }
 
     // Determine the auth method and get an access token to verify + read shop
