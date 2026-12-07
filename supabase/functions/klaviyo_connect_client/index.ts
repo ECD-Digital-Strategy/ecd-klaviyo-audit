@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireStaffUserId } from "../_shared/auth.ts";
+import { connectorsBrandRefusingPaste, pasteRefusedMessage } from "../_shared/client-credentials.ts";
 import { normalizeStorefrontUrl } from "../_shared/competing-sms-detect.ts";
 import { KLAVIYO_BASE, KLAVIYO_REVISION } from "../_shared/klaviyo-api.ts";
 
@@ -103,22 +104,13 @@ serve(async (req) => {
       return json({ ok: false, error: { code: "bad_request", message: "Missing client_id or api_key" }, correlationId }, { status: 400 });
     }
 
-    // A client linked to an ECD Connectors brand keeps its Klaviyo credentials there: a pasted key is for prospects
-    // and companies ECD Connectors doesn't hold (client-credentials.ts).
-    const { data: linked, error: linkedErr } = await assertServiceClient()
-      .from("clients")
-      .select("connectors_brand_id")
-      .eq("id", clientId)
-      .maybeSingle();
-    if (linkedErr) throw linkedErr;
-    if (linked?.connectors_brand_id) {
+    // A client in ECD Connectors (linked, or linked now by its website) keeps its Klaviyo credentials there: a pasted
+    // key is for prospects and companies ECD Connectors doesn't hold (client-credentials.ts).
+    if (await connectorsBrandRefusingPaste(assertServiceClient(), clientId)) {
       return json({
         ok: false,
         correlationId,
-        error: {
-          code: "connectors_client",
-          message: "This client's Klaviyo comes from ECD Connectors. Connect or reconnect Klaviyo from the client page instead of pasting a key.",
-        },
+        error: { code: "connectors_client", message: pasteRefusedMessage("Klaviyo") },
       }, { status: 200 });
     }
 

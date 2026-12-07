@@ -4,7 +4,7 @@
 // fake and ECD Connectors a fake fetch, with synthetic ids, names, keys and tokens only.
 import { assert, assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { autoLinkBrand, klaviyoAuthFor, setClientBrand, shopifyAccessFor } from "./client-credentials.ts";
+import { autoLinkBrand, connectorsBrandRefusingPaste, klaviyoAuthFor, setClientBrand, shopifyAccessFor } from "./client-credentials.ts";
 import { type Brand, tokensClient } from "./connectors-tokens.ts";
 import { encryptString } from "./crypto.ts";
 
@@ -188,4 +188,25 @@ Deno.test("Shopify: nothing stored and no brand is no_connection", async () => {
   const tables = { clients: [client("c1")], shopify_connections: [], client_secrets: [] };
   const access = await shopifyAccessFor(fakeDb(tables), "c1", { connectors: fakeConnectors({}).c });
   assertEquals(access.ok ? null : access.reason, "no_connection");
+});
+
+Deno.test("a paste is refused for a client in ECD Connectors (linked, or linked now by its website), never for a prospect or an unmatched company", async () => {
+  const tables = {
+    clients: [
+      client("linked", { connectors_brand_id: BARE }),
+      client("onsite", { website_url: "https://www.example-brand.test/" }),
+      client("prospect", { is_outreach: true, website_url: "broken-brand.test" }),
+      client("unknown", { website_url: "unknown-company.test" }),
+    ],
+  };
+  const api = fakeConnectors({});
+  const db = fakeDb(tables);
+  assertEquals(await connectorsBrandRefusingPaste(db, "linked", { connectors: api.c }), BARE);
+  assertEquals(await connectorsBrandRefusingPaste(db, "onsite", { connectors: api.c }), BRAND);
+  assertEquals(tables.clients[1].connectors_brand_id, BRAND);
+  assertEquals(await connectorsBrandRefusingPaste(db, "prospect", { connectors: api.c }), null);
+  assertEquals(await connectorsBrandRefusingPaste(db, "unknown", { connectors: api.c }), null);
+  const down = fakeConnectors({}, true);
+  const fresh = { clients: [client("onsite", { website_url: "example-brand.test" })] };
+  assertEquals(await connectorsBrandRefusingPaste(fakeDb(fresh), "onsite", { connectors: down.c }), null);
 });

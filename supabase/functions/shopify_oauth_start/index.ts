@@ -6,6 +6,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { encryptString } from "../_shared/crypto.ts";
 import { requireStaffUserId } from "../_shared/auth.ts";
+import { connectorsBrandRefusingPaste, pasteRefusedMessage } from "../_shared/client-credentials.ts";
 import { normalizeShopDomain } from "../_shared/shopify-api.ts";
 import { authorizeUrl, callbackUrl, oauthScopeParam } from "../_shared/shopify-oauth.ts";
 
@@ -133,6 +134,11 @@ Deno.serve(async (req) => {
     const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+
+    // A client in ECD Connectors reads its store from there: its own app install here is for prospects only.
+    if (await connectorsBrandRefusingPaste(sb, clientId)) {
+      return json({ ok: false, correlationId, error: { code: "connectors_client", message: pasteRefusedMessage("Shopify") } });
+    }
 
     const state = newState();
 
