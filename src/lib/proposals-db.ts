@@ -641,6 +641,32 @@ export async function markProposalSent(proposal: Proposal): Promise<Proposal> {
 }
 
 /**
+ * Give a proposal its link without sending it (Xiomara, Dec 9: she copies the link to check it, or to have Jo check
+ * the SOW, before it goes out). A draft stays a draft: its link opens a "draft preview" page that can't be signed,
+ * and opening it never counts as the client's view or emails anyone (proposal_public). Sending later keeps the link.
+ */
+export async function ensureProposalLink(proposal: Proposal): Promise<Proposal> {
+  if (proposal.public_token) return proposal;
+  const { data, error } = await supabase
+    .from('proposals')
+    .update({ public_token: generatePublicToken() })
+    .eq('id', proposal.id)
+    .is('public_token', null)
+    .select(PROPOSAL_LIST_SELECT)
+    .maybeSingle();
+  if (error) throw error;
+  if (data) return mapProposalRow(data);
+  // Someone else made the link a moment ago: use theirs.
+  const { data: current, error: readError } = await supabase
+    .from('proposals')
+    .select(PROPOSAL_LIST_SELECT)
+    .eq('id', proposal.id)
+    .single();
+  if (readError) throw readError;
+  return mapProposalRow(current);
+}
+
+/**
  * The contracts_snapshot to write together with a contract change, or undefined
  * to leave it alone. Once sent, the client reads the snapshot rather than the
  * live contracts, so a change made in the editor or by the assistant only reaches
@@ -704,6 +730,8 @@ export type PublicProposalPayload = {
   /** Which signer slot the viewer's token belongs to. */
   signer_index: 1 | 2;
   expired: boolean;
+  /** A draft opened by its preview link: shown with a banner, never signable, never tracked. */
+  draft_preview?: boolean;
   settings: { cover: Partial<ProposalSettings['cover']> };
 };
 

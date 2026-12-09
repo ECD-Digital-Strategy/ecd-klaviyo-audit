@@ -420,6 +420,15 @@ export default function PublicProposal() {
         </button>
       </div>
       <main className="proposal-print-page mx-auto max-w-[880px] px-5 py-8 pb-32 sm:px-8 print:max-w-none print:px-0 print:py-0 print:pb-0">
+        {payload.draft_preview && (
+          <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 print:hidden">
+            <p className="text-sm font-semibold text-amber-900">Draft preview</p>
+            <p className="mt-0.5 text-xs text-amber-800">
+              This proposal hasn't been sent yet. It can't be signed until it is, and opening this page doesn't count as
+              the client's view.
+            </p>
+          </div>
+        )}
         {(isSigned || justSigned || waitingOnOther) && (
           <div className="mb-6 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 print:hidden">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />

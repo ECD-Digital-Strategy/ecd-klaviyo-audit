@@ -31,7 +31,8 @@ serve(async (req) => {
     const cleanToken = (token ?? "").trim().toLowerCase();
 
     const sb = assertServiceRoleClient();
-    const bundle = await fetchPublicProposal(sb, cleanToken);
+    // A draft's link is a preview (Dec 9): it opens, but it is never tracked or signed (see below and proposal_sign).
+    const bundle = await fetchPublicProposal(sb, cleanToken, { allowDraft: true });
     if (!bundle) {
       return proposalJson({ ok: false, error: { code: "not_found" }, correlationId }, { status: 404 });
     }
@@ -54,8 +55,13 @@ serve(async (req) => {
     }
 
     const isScanner = SCANNER_UA_RE.test(userAgent);
+    // A draft has not been sent, so whoever opens its link is the team checking it (Xiomara sharing it with Jo to
+    // check the SOW): no view is logged, no status changes, nobody is emailed, and the validity clock does not start.
+    const isDraftPreview = proposal.status === "draft";
 
-    if (isStaffView && !isScanner && staffUserId) {
+    if (isDraftPreview) {
+      // Nothing to record.
+    } else if (isStaffView && !isScanner && staffUserId) {
       // Internal ECD view: never flips status to "viewed" (that is reserved for
       // the client) and never notifies the team. We still log it so the activity
       // timeline can show "Viewed by <team member>". Deduped per user so repeated
