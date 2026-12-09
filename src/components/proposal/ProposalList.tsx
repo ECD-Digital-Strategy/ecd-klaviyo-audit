@@ -32,6 +32,7 @@ import {
   markProposalLost,
   markProposalSent,
   markProposalWon,
+  ensureProposalLink,
 } from '../../lib/proposals-db';
 import {
   deriveProposalStatus,
@@ -173,13 +174,19 @@ export default function ProposalList({ proposals, onDeleted, onUpdated, emptyAct
   const copyLink = async (proposal: Proposal) => {
     setLinkBusyId(proposal.id);
     try {
-      const updated = proposal.public_token ? proposal : await markProposalSent(proposal);
+      // A draft gets a preview link and stays a draft (Xiomara, Dec 9): sending is its own step.
+      const isDraft = proposal.status === 'draft';
+      const updated = isDraft
+        ? await ensureProposalLink(proposal)
+        : proposal.public_token ? proposal : await markProposalSent(proposal);
       const url = `${publicProposalOrigin()}/proposal/${updated.public_token}`;
       await navigator.clipboard.writeText(url);
       toast(
-        proposal.public_token ? 'Link copied.' : 'Link copied. The countdown starts when the client opens it.',
+        isDraft
+          ? 'Preview link copied. Still a draft: it can\'t be signed until you send it.'
+          : proposal.public_token ? 'Link copied.' : 'Link copied. The countdown starts when the client opens it.',
       );
-      if (!proposal.public_token) patch(updated);
+      if (updated !== proposal) patch(updated);
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Failed to copy link');
     } finally {
@@ -512,8 +519,8 @@ export default function ProposalList({ proposals, onDeleted, onUpdated, emptyAct
             <button
               type="button"
               disabled={linkBusyId === menuAnchor.proposal.id}
-              // No confirmation: copying a link is not a commitment any more,
-              // because the validity window only starts when the client opens it.
+              // No confirmation: a draft's copy is only a preview link, and a sent proposal's
+              // validity window starts when the client opens it.
               onClick={() => {
                 const p = menuAnchor.proposal;
                 setMenuAnchor(null);
@@ -522,7 +529,7 @@ export default function ProposalList({ proposals, onDeleted, onUpdated, emptyAct
               className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
             >
               <Link2 className="h-3.5 w-3.5 text-gray-400" />
-              Copy client link
+              {menuAnchor.proposal.status === 'draft' ? 'Copy preview link' : 'Copy client link'}
             </button>
             <button
               type="button"

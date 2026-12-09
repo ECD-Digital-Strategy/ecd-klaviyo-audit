@@ -43,6 +43,7 @@ import {
   listProposalTemplates,
   markProposalLost,
   markProposalSent,
+  ensureProposalLink,
   markProposalWon,
   reopenProposal,
   updateProposal,
@@ -170,14 +171,21 @@ export default function ProposalDetail() {
     }
   };
 
-  const copyLink = async () => {
+  // A draft's link is a preview unless it is copied to send: copying it to check the proposal, or to have someone
+  // check the SOW, no longer marks it sent (Xiomara, Dec 9).
+  const copyLink = async (markSent: boolean) => {
     setLinkBusy(true);
     try {
-      const updated = proposal.public_token ? proposal : await markProposalSent(proposal);
+      const isDraft = proposal.status === 'draft';
+      const updated = isDraft
+        ? (markSent ? await markProposalSent(proposal) : await ensureProposalLink(proposal))
+        : proposal.public_token ? proposal : await markProposalSent(proposal);
       const url = `${publicProposalOrigin()}/proposal/${updated.public_token}`;
       await navigator.clipboard.writeText(url);
-      toast('Link copied. The countdown starts when the client opens it.');
-      if (!proposal.public_token) await reload();
+      toast(isDraft && !markSent
+        ? 'Preview link copied. Still a draft: opening it won\'t count as the client\'s view, and it can\'t be signed until you send it.'
+        : 'Link copied. The countdown starts when the client opens it.');
+      if (updated !== proposal) await reload();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Failed to copy link');
     } finally {
@@ -319,7 +327,7 @@ export default function ProposalDetail() {
         busy={linkBusy}
         onCancel={() => setConfirmLinkOpen(false)}
         onConfirm={async () => {
-          await copyLink();
+          await copyLink(true);
           setConfirmLinkOpen(false);
         }}
       >
@@ -860,18 +868,41 @@ export default function ProposalDetail() {
               {isSigned && proposal.welcome_email && <WelcomeEmailCard proposal={proposal} onChanged={reload} />}
               {/* Hidden until invoice emails are switched on in Proposal settings. */}
               <InvoiceSenderPicker proposal={proposal} onChanged={reload} />
-              <button
-                type="button"
-                disabled={linkBusy}
-                // The first copy is how a draft gets sent by link: it moves it to
-                // Sent and locks the contract text, so that one asks first. Later
-                // copies just copy (the validity window starts when the client opens it).
-                onClick={() => (proposal.public_token ? copyLink() : setConfirmLinkOpen(true))}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
-              >
-                <Link2 className="h-3.5 w-3.5" />
-                {linkBusy ? 'Working…' : proposal.public_token ? 'Copy client link' : 'Copy link and mark sent'}
-              </button>
+              {proposal.status === 'draft' ? (
+                <>
+                  {/* A draft: a preview link to check it (or have Jo check the SOW), and, separately, the copy that
+                      sends it by link. Only the second moves it to Sent and locks the contract text, so it asks first. */}
+                  <button
+                    type="button"
+                    disabled={linkBusy}
+                    onClick={() => copyLink(false)}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                    {linkBusy ? 'Working…' : 'Copy preview link'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={linkBusy}
+                    onClick={() => setConfirmLinkOpen(true)}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    Copy link and mark sent
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={linkBusy}
+                  // The validity window starts when the client opens it, so later copies just copy.
+                  onClick={() => copyLink(false)}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  {linkBusy ? 'Working…' : 'Copy client link'}
+                </button>
+              )}
               {publicUrl && (
                 <a
                   href={`${publicUrl}?preview=1`}

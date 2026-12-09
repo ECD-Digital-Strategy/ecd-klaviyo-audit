@@ -188,9 +188,10 @@ export function isProposalExpired(proposal: { status: string; valid_until: strin
 }
 
 /** Fetch a proposal by public token with its public-safe relations. Returns null for
- * unknown tokens AND drafts (indistinguishable to callers; no status oracle).
+ * unknown tokens AND drafts (indistinguishable to callers; no status oracle), unless
+ * allowDraft: the page itself opens a draft's preview link (Dec 9), signing never does.
  * Matches either signer's token; signerIndex says which signer this link belongs to. */
-export async function fetchPublicProposal(sb: SupabaseClient, token: string) {
+export async function fetchPublicProposal(sb: SupabaseClient, token: string, opts: { allowDraft?: boolean } = {}) {
   if (!PUBLIC_TOKEN_RE.test(token)) return null;
 
   const { data: proposal, error } = await sb
@@ -199,7 +200,7 @@ export async function fetchPublicProposal(sb: SupabaseClient, token: string) {
     .or(`public_token.eq.${token},public_token2.eq.${token}`)
     .maybeSingle();
   if (error) throw error;
-  if (!proposal || proposal.status === "draft") return null;
+  if (!proposal || (proposal.status === "draft" && !opts.allowDraft)) return null;
 
   const signerIndex: 1 | 2 = proposal.public_token === token ? 1 : 2;
   // A removed second signer's old link must stop working, even if public_token2 was left behind.
@@ -220,6 +221,29 @@ export async function fetchPublicProposal(sb: SupabaseClient, token: string) {
   if (sigErr) throw sigErr;
 
   return { proposal, signerIndex, lineItems: (lineItems ?? []) as LineItemRow[], signatures: signatures ?? [] };
+}
+
+/** The contract text a draft would be sent with today: the attached contracts in catalog order, a per-proposal
+ * override winning over the shared copy (the same rule as buildContractsSnapshot in the app, used when it is sent). */
+async function liveContracts(
+  sb: SupabaseClient,
+  proposal: { include_contracts?: string[] | null; contract_overrides?: Record<string, string> | null },
+) {
+  const slugs = proposal.include_contracts ?? [];
+  if (!slugs.length) return [];
+  const { data, error } = await sb
+    .from("contract_documents")
+    .select("slug, name, content, updated_at")
+    .in("slug", slugs)
+    .order("display_order", { ascending: true });
+  if (error) throw error;
+  const overrides = proposal.contract_overrides ?? {};
+  return (data ?? []).map((d: { slug: string; name: string; content: string; updated_at: string }) => ({
+    slug: d.slug,
+    name: d.name,
+    content: overrides[d.slug]?.trim() ? overrides[d.slug] : d.content,
+    version_updated_at: d.updated_at,
+  }));
 }
 
 /** Number of client signatures required before the proposal counts as fully signed. */
@@ -245,8 +269,12 @@ export async function serializePublicProposal(
 
   const totals = computeProposalTotals(lineItems, proposal);
   const expired = isProposalExpired(proposal);
+  // A draft's contract text is frozen only when it is sent, so its preview shows the text it would be sent with now.
+  const draftPreview = proposal.status === "draft";
+  const contracts = draftPreview ? await liveContracts(sb, proposal) : (proposal.contracts_snapshot ?? []);
 
   return {
+    draft_preview: draftPreview,
     proposal: {
       proposal_number: proposal.proposal_number,
       title: proposal.title,
@@ -254,7 +282,7 @@ export async function serializePublicProposal(
       cover: proposal.cover ?? {},
       content_blocks: proposal.content_blocks ?? [],
       include_contracts: proposal.include_contracts ?? [],
-      contracts_snapshot: proposal.contracts_snapshot ?? [],
+      contracts_snapshot: contracts,
       discount_type: proposal.discount_type,
       discount_value: Number(proposal.discount_value ?? 0),
       discount_applies_to: proposal.discount_applies_to,
