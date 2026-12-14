@@ -379,6 +379,9 @@ export interface ProposalCoverOverrides {
   background_url?: string | null;
   logo_url?: string | null;
   display_date?: string | null;
+  /** Name under "Prepared for" on this proposal only, when it should differ from the client record (ECD-0070: the
+   * CRM client is WC Bradley, the proposal is for Outdoor Brands). Empty means the client's name. */
+  prepared_for?: string | null;
 }
 
 export interface ProposalContractSnapshot {

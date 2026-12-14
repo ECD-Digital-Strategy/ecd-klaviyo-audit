@@ -71,7 +71,7 @@ export default function ProposalCover({ proposal, client, settings }: ProposalCo
           </p>
           <h1 className="flex items-center gap-2.5 text-3xl font-extrabold tracking-tight sm:gap-3 sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
             <SiteFavicon url={client.website_url} size="md" variant="onDark" className="shrink-0" />
-            <span>{client.company_name}</span>
+            <span>{proposal.cover?.prepared_for?.trim() || client.company_name}</span>
           </h1>
           {editMode ? (
             <ProposalPlainText
